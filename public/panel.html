@@ -360,8 +360,8 @@ function closeGifts() { $('#giftModal').classList.remove('show'); }
 function renderGifts() {
   const q = $('#giftSearch').value.trim().toLowerCase();
   const list = gifts.filter((g) => !q || g.name.toLowerCase().includes(q));
-  $('#giftHint').textContent = gifts.length ? I18N.t('{n} هدية', { n: list.length }) : I18N.t('القائمة فارغة — اتصل بلايف مرة وحدة لتحميل هدايا تيك توك، أو اكتب الاسم يدوياً');
-  $('#giftGrid').innerHTML = list.slice(0, 400).map((g, i) => `<div class="gift" data-i="${gifts.indexOf(g)}"><img src="${esc(g.image)}" loading="lazy"><b>${esc(g.name)}</b><span class="d">💎 ${g.diamonds}</span></div>`).join('');
+  $('#giftHint').textContent = gifts.length ? I18N.t('{n} هدية', { n: list.length }) + ' — ' + I18N.t('الهدايا بتنضاف للقائمة تلقائياً لما توصل باللايف — أو اكتب الاسم يدوياً') : I18N.t('القائمة فارغة — اتصل بلايف مرة وحدة لتحميل هدايا تيك توك، أو اكتب الاسم يدوياً');
+  $('#giftGrid').innerHTML = list.slice(0, 400).map((g, i) => `<div class="gift" data-i="${gifts.indexOf(g)}">${g.image ? `<img src="${esc(g.image)}" loading="lazy">` : '<div style="font-size:38px">🎁</div>'}<b>${esc(g.name)}</b><span class="d">💎 ${g.diamonds}</span></div>`).join('');
   $('#giftGrid').querySelectorAll('.gift').forEach((el) => (el.onclick = () => { const g = gifts[el.dataset.i]; giftTarget.gift = { id: g.id, name: g.name, image: g.image }; save(); closeGifts(); renderCountries(); }));
 }
 function manualGift() { const n = $('#giftManual').value.trim(); if (!n) return; const m = gifts.find((g) => g.name.toLowerCase() === n.toLowerCase()); giftTarget.gift = m ? { id: m.id, name: m.name, image: m.image } : { id: null, name: n, image: '' }; save(); closeGifts(); renderCountries(); }

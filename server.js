@@ -43,6 +43,10 @@ function saveConfig() { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, nul
 
 let gifts = [];
 try { gifts = JSON.parse(fs.readFileSync(GIFTS_FILE, 'utf8')); } catch (_) {}
+if (!gifts.length) gifts = [   // هدايا شائعة لحتى ما تكون القائمة فاضية (الصور بتنضاف لما توصل الهدية باللايف)
+  ['Rose', 1], ['TikTok', 1], ['Ice Cream Cone', 1], ['Heart Me', 1], ['Finger Heart', 5], ['GG', 1], ['Doughnut', 30], ['Perfume', 20],
+  ['Hand Hearts', 100], ['Confetti', 100], ['Cap', 99], ['Corgi', 299], ['Money Gun', 500], ['Galaxy', 1000], ['Lion', 29999], ['Universe', 44999]
+].map(([name, diamonds]) => ({ id: null, name, diamonds, image: '' }));
 
 /* ------------------------------ حالة اللعبة ------------------------------ */
 const state = { points: {}, winner: null, roundEndsAt: null, round: 1 };
@@ -174,6 +178,7 @@ function wire(c) {
     if (count <= 0) return;
     status.gifts += count;
 
+    learnGift(g);
     let target = countryByGift(g);
     if (target) teams.set(u.id, target.id);
     else if (config.game.otherGifts === 'team' && teams.has(u.id)) target = country(teams.get(u.id));
@@ -232,7 +237,8 @@ async function connectTikTok(username) {
   if (config.username !== username) { config.username = username; saveConfig(); broadcast('config', config); }
 
   const Conn = TikTok.TikTokLiveConnection || TikTok.WebcastPushConnection;
-  const opts = { processInitialData: false, enableExtendedGiftInfo: true, fetchRoomInfoOnConnect: true };
+  // enableExtendedGiftInfo بيحتاج خطة Euler مدفوعة (Business) — بنطفّيه، ومعلومات الهدية بتوصل مع كل هدية أصلاً
+  const opts = { processInitialData: false, enableExtendedGiftInfo: false, fetchRoomInfoOnConnect: true };
   const key = String(config.signApiKey || '').trim();
   if (key) {
     // المكتبة بتحفظ أول عميل توقيع بتعمله، فلازم نحدّث المفتاح ونعمل عميل جديد كل مرة
@@ -249,7 +255,7 @@ async function connectTikTok(username) {
     reconnectDelay = 5000;
     setStatus('connected', 'متصل بلايف @{u} ✅', { roomId: st?.roomId || null, since: Date.now() }, { u: username });
     log('✅', 'تم الاتصال بلايف @{u}', { u: username });
-    loadGifts();
+    if (config.businessGiftList) loadGifts();   // قائمة الهدايا الكاملة بدها خطة مدفوعة
   } catch (e) {
     console.warn('connect error:', e && (e.stack || e.message || e));
     { const ex = explainError(e), det = errText(e).slice(0, 400); Array.isArray(ex) ? setStatus('error', ex[0], { detail: det }, ex[1]) : setStatus('error', ex, { detail: det }); }
@@ -274,6 +280,17 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => { if (!manualDisconnect) connectTikTok(config.username); }, wait);
 }
 
+// بنتعلّم الهدايا من اللايف نفسه: كل هدية بتوصل بتنضاف لقائمة الاختيار باللوحة (مع صورتها وعدد الماسات)
+let learnTimer = null;
+function learnGift(g) {
+  if (!g || !g.name) return;
+  const ex = gifts.find((x) => (g.id && String(x.id) === String(g.id)) || x.name.toLowerCase() === g.name.toLowerCase());
+  if (ex) { if (!ex.image && g.image) ex.image = g.image; return; }
+  gifts.push({ id: g.id, name: g.name, diamonds: g.diamonds || 0, image: g.image || '' });
+  gifts.sort((a, b) => a.diamonds - b.diamonds);
+  clearTimeout(learnTimer);
+  learnTimer = setTimeout(() => { try { fs.writeFileSync(GIFTS_FILE, JSON.stringify(gifts)); } catch (_) {} broadcast('gifts', gifts); }, 1500);
+}
 async function loadGifts() {
   if (!conn) return;
   const fn = conn.fetchAvailableGifts || conn.getAvailableGifts;

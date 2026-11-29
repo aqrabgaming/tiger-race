@@ -135,6 +135,7 @@
     ['أو اكتب اسم الهدية يدوياً (بالإنجليزي مثل Rose)', 'veya hediye adını elle yaz (İngilizce, ör. Rose)', 'or type the gift name (in English, e.g. Rose)', 'ou tape le nom du cadeau (en anglais, ex. Rose)'],
     ['اعتماد', 'Onayla', 'Apply', 'Valider'],
     ['{n} هدية', '{n} hediye', '{n} gifts', '{n} cadeaux'],
+    ['الهدايا بتنضاف للقائمة تلقائياً لما توصل باللايف — أو اكتب الاسم يدوياً', 'Hediyeler canlı yayında geldikçe listeye otomatik eklenir — veya adı elle yaz', 'Gifts are added to this list automatically as they arrive in the LIVE — or type the name', 'Les cadeaux s’ajoutent automatiquement quand ils arrivent dans le live — ou tape le nom'],
     ['القائمة فارغة — اتصل بلايف مرة وحدة لتحميل هدايا تيك توك، أو اكتب الاسم يدوياً', 'Liste boş — TikTok hediyelerini yüklemek için bir kez canlı yayına bağlan veya adı elle yaz', 'The list is empty — connect to a LIVE once to load TikTok gifts, or type the name', 'La liste est vide — connecte-toi une fois à un LIVE pour charger les cadeaux TikTok, ou tape le nom'],
     ['🔴 LIVE متصل', '🔴 CANLI bağlı', '🔴 LIVE connected', '🔴 LIVE connecté'],
     ['جاري الاتصال…', 'Bağlanıyor…', 'Connecting…', 'Connexion…'],
