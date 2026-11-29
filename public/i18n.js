@@ -157,6 +157,7 @@
     ['انتهى البث المباشر', 'Canlı yayın sona erdi', 'The LIVE has ended', 'Le live est terminé'],
     ['انقطع الاتصال — جاري إعادة المحاولة…', 'Bağlantı koptu — yeniden deneniyor…', 'Connection lost — retrying…', 'Connexion perdue — nouvelle tentative…'],
     ['الحساب ليس في بث مباشر الآن — افتح اللايف ثم اضغط اتصال', 'Hesap şu an canlı yayında değil — yayını aç, sonra Bağlan’a bas', 'The account is not live right now — start the LIVE, then press Connect', 'Le compte n’est pas en live — lance le live puis appuie sur Connecter'],
+    ['ما قدرت لاقي اللايف — تأكد إن البث شغال هلق واسم المستخدم صحيح', 'Canlı yayın bulunamadı — yayının şu an açık ve kullanıcı adının doğru olduğundan emin ol', 'Couldn’t find the LIVE — make sure you are live right now and the username is correct', 'Live introuvable — vérifie que tu es en live maintenant et que le nom d’utilisateur est correct'],
     ['اسم المستخدم غير صحيح', 'Kullanıcı adı hatalı', 'Wrong username', 'Nom d’utilisateur incorrect'],
     ['تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key', 'İstek geçici olarak reddedildi (kullanım sınırı) — bir dakika sonra dene veya Sign API Key ekle', 'Request temporarily refused (rate limit) — try again in a minute or add a Sign API Key', 'Requête refusée temporairement (limite) — réessaie dans une minute ou ajoute une Sign API Key'],
     ['مشكلة بالإنترنت — تأكد من الاتصال', 'İnternet sorunu — bağlantını kontrol et', 'Internet problem — check your connection', 'Problème d’internet — vérifie ta connexion'],

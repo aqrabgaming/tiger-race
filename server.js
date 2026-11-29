@@ -207,13 +207,20 @@ function wire(c) {
 let statusTimer = null;
 function scheduleStatus() { if (!statusTimer) statusTimer = setTimeout(() => { statusTimer = null; broadcast('status', status); }, 1000); }
 
+function errText(e) {   // نص الخطأ كامل مع الأخطاء الفرعية (لما كل طرق إيجاد اللايف تفشل)
+  const subs = (e && (e.requestErrs || e.errors)) || [];
+  const parts = [String(e?.message || e || '')];
+  for (const x of subs) parts.push(String(x?.message || x).replace(/\s+/g, ' ').slice(0, 160));
+  return parts.join(' | ');
+}
 function explainError(e) {
-  const m = String(e?.message || e || '');
-  if (/offline|not.*live|isn't online|ended|LIVE has ended|UserOfflineError/i.test(m)) return 'الحساب ليس في بث مباشر الآن — افتح اللايف ثم اضغط اتصال';
-  if (/not found|user.*exist|404/i.test(m)) return 'اسم المستخدم غير صحيح';
-  if (/rate|429|sign/i.test(m)) return ['تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key', { err: m.slice(0, 140) }];
-  if (/ENOTFOUND|ECONN|timeout|network/i.test(m)) return 'مشكلة بالإنترنت — تأكد من الاتصال';
-  return ['فشل الاتصال: {err}', { err: m.slice(0, 160) }];
+  const m = errText(e), name = e?.constructor?.name || '';
+  if (name === 'UserOfflineError' || /offline|isn't online|LIVE has ended|not currently live|status.*4\b/i.test(m)) return 'الحساب ليس في بث مباشر الآن — افتح اللايف ثم اضغط اتصال';
+  if (name === 'SignatureRateLimitError' || /\[Rate Limited\]|\b429\b|too many requests/i.test(m)) return ['تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key', { err: m.slice(0, 300) }];
+  if (/Room ID/i.test(m)) return ['ما قدرت لاقي اللايف — تأكد إن البث شغال هلق واسم المستخدم صحيح', { err: m.slice(0, 300) }];
+  if (/not found|user.*exist|404|InvalidUniqueId/i.test(m)) return 'اسم المستخدم غير صحيح';
+  if (/ENOTFOUND|ECONN|ETIMEDOUT|timeout|network|socket hang up/i.test(m)) return ['مشكلة بالإنترنت — تأكد من الاتصال', { err: m.slice(0, 300) }];
+  return ['فشل الاتصال: {err}', { err: m.slice(0, 300) }];
 }
 
 async function connectTikTok(username) {
@@ -229,10 +236,11 @@ async function connectTikTok(username) {
   const key = String(config.signApiKey || '').trim();
   if (key) {
     // المكتبة بتحفظ أول عميل توقيع بتعمله، فلازم نحدّث المفتاح ونعمل عميل جديد كل مرة
-    try { if (TikTok.SignConfig) TikTok.SignConfig.apiKey = key; } catch (_) {}
+    try { if (TikTok.SignConfig) { TikTok.SignConfig.apiKey = key; TikTok.SignConfig.cachedInstance = undefined; } } catch (_) {}   // نلغي العميل المحفوظ القديم
     opts.signApiKey = key;
     try { if (TikTok.createEulerClient) opts.eulerApiInstance = TikTok.createEulerClient(); } catch (_) {}
   }
+  try { if (TikTok.RoomIdRouteConfig) TikTok.RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = !key; } catch (_) {}   // هالطريق بدها حساب مدفوع
   conn = new Conn(username, opts);
   wire(conn);
   setStatus('connecting', 'جاري الاتصال بلايف @{u}…', { username, roomId: null }, { u: username });
@@ -244,7 +252,7 @@ async function connectTikTok(username) {
     loadGifts();
   } catch (e) {
     console.warn('connect error:', e && (e.stack || e.message || e));
-    { const ex = explainError(e); Array.isArray(ex) ? setStatus('error', ex[0], { detail: ex[1].err || '' }, ex[1]) : setStatus('error', ex, { detail: String(e?.message || e || '').slice(0, 140) }); }
+    { const ex = explainError(e), det = errText(e).slice(0, 400); Array.isArray(ex) ? setStatus('error', ex[0], { detail: det }, ex[1]) : setStatus('error', ex, { detail: det }); }
     scheduleReconnect();
   }
 }
