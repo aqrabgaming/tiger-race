@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سباق النمور — واجهة البث</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #08060c; font-family: 'Cairo', Tahoma, sans-serif; }
+  body.transparent { background: transparent; }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1080px; height: 1920px; transform-origin: 0 0; }
+  canvas#game { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  .header { position: absolute; top: 70px; left: 40px; right: 40px; height: 110px; display: flex; align-items: center; justify-content: space-between; }
+  .title { font-size: 70px; font-weight: 900; color: #ffd23f; letter-spacing: 1px; text-shadow: 0 4px 0 #7a3b00, 0 0 24px rgba(255,170,0,.55); display: flex; align-items: center; gap: 14px; }
+  .title .claw { font-size: 56px; filter: drop-shadow(0 3px 0 #7a3b00); }
+  .leader { display: flex; align-items: center; gap: 14px; padding: 10px 24px; border-radius: 40px; background: rgba(20,8,20,.75); border: 3px solid rgba(255,90,140,.7); color: #fff; font-size: 34px; font-weight: 800; box-shadow: 0 0 20px rgba(255,60,120,.35); }
+  .leader small { color: #ffb3c9; font-size: 26px; }
+  .leader canvas { width: 62px; height: 40px; border-radius: 5px; }
+  .bottom { position: absolute; left: 30px; right: 30px; text-align: center; color: #fff; }
+  .subtitle { font-size: 40px; font-weight: 800; text-shadow: 0 3px 8px #000, 0 0 2px #000; margin-bottom: 18px; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 26px; }
+  .legend .item { display: flex; flex-direction: column; align-items: center; min-width: 130px; }
+  .legend .gift { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.7)); }
+  .legend .gift.ph { display: flex; align-items: center; justify-content: center; font-size: 70px; }
+  .legend .nm { display: flex; align-items: center; gap: 8px; font-size: 32px; font-weight: 900; text-shadow: 0 3px 6px #000, 0 0 2px #000; }
+  .legend canvas { width: 42px; height: 28px; border-radius: 4px; }
+  #toasts { position: absolute; right: 40px; width: 720px; display: flex; flex-direction: column; gap: 10px; }
+  html[dir=ltr] .toast { direction: ltr !important; background: linear-gradient(270deg, rgba(255,40,110,.0), rgba(30,10,40,.85) 30%); padding: 8px 26px 8px 10px; }
+  html[dir=ltr] .toast .pts { margin-right: 0; margin-left: auto; }
+  html[dir=ltr] #toasts { right: auto; left: 40px; }
+  .toast { display: flex; align-items: center; gap: 14px; background: linear-gradient(90deg, rgba(255,40,110,.0), rgba(30,10,40,.85) 30%); border-radius: 50px; padding: 8px 10px 8px 26px; color: #fff; font-size: 30px; font-weight: 800; animation: tin .35s ease-out; transition: opacity .6s, transform .6s; direction: rtl; }
+  .toast img.av { width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 3px solid #ff3d7f; background: #333; }
+  .toast .gi { width: 64px; height: 64px; object-fit: contain; }
+  .toast .pts { direction: ltr; unicode-bidi: isolate; margin-right: auto; color: #ffd23f; font-size: 36px; font-weight: 900; }
+  .toast canvas { width: 48px; height: 32px; border-radius: 4px; }
+  .toast .sub { color: #ffb3c9; font-size: 25px; display: block; line-height: 1.1; }
+  .toast.join { background: linear-gradient(90deg, rgba(0,0,0,0), rgba(10,40,30,.8) 30%); font-size: 27px; }
+  .toast.hide { opacity: 0; transform: translateX(-40px); }
+  @keyframes tin { from { opacity: 0; transform: translateX(80px) scale(.9); } to { opacity: 1; transform: none; } }
+  #winner { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; background: radial-gradient(circle at 50% 45%, rgba(255,190,40,.35), rgba(0,0,0,.82) 65%); color: #fff; text-align: center; }
+  #winner.show { display: flex; animation: pop .6s cubic-bezier(.2,1.6,.4,1); }
+  #winner .trophy { font-size: 190px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.6)); }
+  #winner canvas { width: 520px; height: 346px; border-radius: 18px; border: 8px solid #ffd23f; box-shadow: 0 0 60px rgba(255,210,63,.8); margin: 20px 0; }
+  #winner .wname { font-size: 110px; font-weight: 900; color: #ffd23f; text-shadow: 0 6px 0 #7a3b00, 0 0 30px rgba(255,160,0,.7); line-height: 1.1; }
+  #winner .wsub { font-size: 50px; font-weight: 800; margin-top: 8px; }
+  #winner .wcount { font-size: 34px; margin-top: 26px; color: #ffe9a8; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+  #sound { position: fixed; top: 12px; left: 12px; z-index: 9; display: none; padding: 12px 20px; font: 800 18px 'Cairo', Tahoma; border: 0; border-radius: 30px; background: #ff3d7f; color: #fff; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  #conn { position: fixed; bottom: 8px; left: 10px; color: #f66; font: 700 14px Tahoma; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<button id="sound">🔊 اضغط لتفعيل صوت الأغاني</button>
+<div id="conn">⚠️ لا يوجد اتصال بالسيرفر…</div>
+<div id="stage">
+  <canvas id="game" width="1080" height="1920"></canvas>
+  <div class="header">
+    <div class="title"><span class="claw">🐯</span><span id="title">سباق النمور</span></div>
+    <div class="leader" id="leader" style="display:none"><small>المتصدر</small><canvas width="96" height="64"></canvas><span></span></div>
+  </div>
+  <div class="bottom" id="bottom"><div class="subtitle" id="subtitle"></div><div class="legend" id="legend"></div></div>
+  <div id="toasts"></div>
+  <div id="winner"><div class="trophy">🏆</div><canvas width="600" height="400"></canvas><div class="wname"></div><div class="wsub">فاز بالسباق!</div><div class="wcount"></div></div>
+</div>
+
+<script src="defaults.js"></script>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script src="tiger.js"></script>
+<script>
+const W = 1080, H = 1920;
+const qs = new URLSearchParams(location.search);
+const DEMO = qs.has('demo');
+const PREVIEW = qs.has('preview');                         // معاينة داخل لوحة التحكم (بدون صوت)
+if (qs.get('bg') === 'transparent') document.body.classList.add('transparent');
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+
+let config = JSON.parse(JSON.stringify(window.DEFAULT_CONFIG));
+let state = { points: {}, winner: null, roundEndsAt: null };
+const lanes = new Map();
+const particles = [];
+const music = new Music();
+let media = null, mediaKey = '';
+// عظام صورة النمر الحقيقي (إحداثيات نسبية من الصورة 500×437): كل رجل = منطقتها + مفصل الورك/الكتف + الركبة
+const TIGER_PHOTO_RIG = {
+  file: 'tiger-photo.png', speed: 1.25, swing: 0.55, flex: 0.95, tilt: 0.09, pitch: 0.045, stance: 0.36,
+  tail: { root: [0.955, 0.27], len: 0.6, thick: 0.04, sway: 0.13, rot: 0 },
+  head: { x1: 0.48, y1: 0.49, clearX: 0.365, clearY: 0.42, pivot: [0.46, 0.22], dx: -0.045, dy: 0.02, rot: -0.08, neck: [0.6, 0.05, 0.17] },
+  legs: [
+    { name: 'front-near', front: true, far: false, x0: 0.0, x1: 0.264, cut: 0.613, hip: [0.19, 0.46], knee: [0.19, 0.79], paw: [0.19, 0.973], w: 0.19, stretch: 1.0, off: 0.5 },
+    { name: 'front-far', front: true, far: true, x0: 0.264, x1: 0.52, cut: 0.613, hip: [0.375, 0.49], knee: [0.37, 0.767], paw: [0.356, 0.938], w: 0.17, stretch: 1.04, off: 0.6 },
+    { name: 'rear-far', front: false, far: true, x0: 0.52, x1: 0.81, cut: 0.60, hip: [0.72, 0.49], knee: [0.71, 0.686], paw: [0.68, 0.792], w: 0.18, stretch: 1.32, off: 0.1 },
+    { name: 'rear-near', front: false, far: false, x0: 0.81, x1: 1.0, cut: 0.60, hip: [0.89, 0.46], knee: [0.91, 0.686], paw: [0.932, 0.819], w: 0.17, stretch: 1.2, off: 0 }
+  ]
+};
+let layout = { top: 220, bottom: 1290 };
+
+/* ---------------- تحجيم المسرح على الشاشة ---------------- */
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(${-W * s / 2}px, ${-H * s / 2}px) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+/* ---------------- الإعدادات والحالة ---------------- */
+function applyConfig(c) {
+  config = c;
+  const lg = I18N.setLang(c.language || 'ar');
+  document.documentElement.lang = lg; document.documentElement.dir = I18N.LANGS[lg].dir;
+  document.querySelectorAll('.toast').forEach((el) => (el.style.direction = I18N.LANGS[lg].dir));
+  I18N.translateDOM(document.body);
+  document.getElementById('title').textContent = I18N.t(c.title || 'سباق النمور');
+  { const tl = document.getElementById('title').textContent.length; document.querySelector('.title').style.fontSize = tl > 18 ? '50px' : tl > 13 ? '58px' : ''; }
+  document.getElementById('subtitle').textContent = I18N.t(c.subtitle || 'اكتب اسم دولتك بالتعليقات وشجّع نمرها!');
+  music.setVolume(c.music?.muted ? 0 : Number(c.music?.volume ?? 0.8));
+  for (const ct of c.countries) if (!lanes.has(ct.id)) lanes.set(ct.id, newLane(ct.id));
+  for (const id of [...lanes.keys()]) if (!c.countries.find((x) => x.id === id)) lanes.delete(id);
+  const a = c.animal || {};
+  const k = `${a.type}|${a.file}|${a.frames}|${a.key}|${a.mirror}|${a.legTop}|${a.legSplit}|${a.legSwing}|${a.motion}`;
+  if (k !== mediaKey) { mediaKey = k; media = (a.type !== 'tiger' && a.file) ? new TigerArt.MediaAnimal(a.file, a.type, { frames: a.frames, fps: a.fps, key: a.key, mirror: a.mirror, rig: a.file === '/tiger-photo.png' ? { ...TIGER_PHOTO_RIG, speed: 1.25 * (Number(a.motion) || 1), swing: 0.55 * Math.min(1.25, 0.85 + 0.15 * (Number(a.motion) || 1)) } : null, warp: { legTop: Number(a.legTop) || 0.58, split: Number(a.legSplit) || 0.55, swing: Number(a.legSwing ?? 0.07) } }) : null; }
+  buildLegend();
+  relayout();
+}
+function newLane(id) { return { id, disp: 0, y: null, vel: 0, phase: Math.random() * 6, tiger: new TigerArt.Tiger(), boost: 0, scroll: Math.random() * 1000, floats: [], lastPts: 0 }; }
+
+function relayout() {
+  const legendEl = document.getElementById('bottom');
+  const showLegend = config.game.showLegend !== false;
+  legendEl.style.display = showLegend ? '' : 'none';
+  const legendRows = Math.ceil(config.countries.length / 6);
+  layout.top = 215;
+  layout.bottom = showLegend ? 1200 - (legendRows - 1) * 150 : 1420;
+  legendEl.style.top = (layout.bottom + 22) + 'px';
+  document.getElementById('toasts').style.top = (showLegend ? layout.bottom + 70 + legendRows * 160 : 1450) + 'px';
+}
+function buildLegend() {
+  const el = document.getElementById('legend'); el.innerHTML = '';
+  for (const c of config.countries) {
+    const it = document.createElement('div'); it.className = 'item';
+    let g = null;
+    if (c.gift?.image) { g = document.createElement('img'); g.src = c.gift.image; g.className = 'gift'; }
+    const nm = document.createElement('div'); nm.className = 'nm';
+    const fc = document.createElement('canvas'); fc.width = 84; fc.height = 56; fc.getContext('2d').drawImage(Flags.get(c.flag), 0, 0, 84, 56);
+    nm.append(fc, document.createTextNode(I18N.countryLabel(c)));
+    it.title = c.gift?.name || '';
+    if (g) it.append(g); it.append(nm); el.append(it);
+  }
+}
+
+function sorted() { return [...config.countries].sort((a, b) => (state.points[b.id] || 0) - (state.points[a.id] || 0)); }
+function leader() { const s = sorted(); return s.length && (state.points[s[0].id] || 0) > 0 ? s[0] : null; }
+function progressOf(id) {
+  const pts = state.points[id] || 0;
+  if (config.game.mode === 'target') return Math.min(1, pts / Math.max(1, config.game.target));
+  const max = Math.max(...config.countries.map((c) => state.points[c.id] || 0), 0);
+  return Math.min(1, pts / Math.max(50, max / 0.9));
+}
+
+/* ---------------- الأحداث ---------------- */
+let lastLeader = null;
+function onState(s) {
+  state = s;
+  const L = leader();
+  const box = document.getElementById('leader');
+  if (L) {
+    box.style.display = ''; box.querySelector('span').textContent = I18N.countryLabel(L);
+    const fc = box.querySelector('canvas'); const g = fc.getContext('2d'); g.clearRect(0, 0, 96, 64); g.drawImage(Flags.get(L.flag), 0, 0, 96, 64);
+  } else box.style.display = 'none';
+  if (soundOn() && config.music.mode === 'leader' && L && L.id !== lastLeader && !state.winner) music.play(song(L.id), 0);
+  lastLeader = L ? L.id : null;
+  if (!state.winner) document.getElementById('winner').classList.remove('show');
+}
+function song(id) { return config.countries.find((c) => c.id === id)?.song || ''; }
+function soundOn() { return !PREVIEW && (qs.has('sound') || config.music.output !== 'panel') && config.music.mode !== 'off'; }
+
+function onBoost(b) {
+  const lane = lanes.get(b.country); if (!lane) return;
+  lane.boost = Math.min(1.5, lane.boost + (b.kind === 'like' ? 0.15 : 0.8));
+  if (b.kind !== 'like' || b.amount >= 5) lane.floats.push({ t: 0, text: '+' + b.amount, big: b.kind === 'gift' });
+  if (soundOn() && config.music.mode === 'boost' && b.kind !== 'like') music.play(song(b.country), Number(config.music.holdSec) || 12);
+  if (b.kind === 'gift' || b.kind === 'test') toast(b);
+}
+function onJoin(j) {
+  const c = config.countries.find((x) => x.id === j.country); if (!c) return;
+  addToast(`<img class="av" src="${esc(j.avatar || '')}" onerror="this.style.visibility='hidden'"><span>${esc(j.user)} <span class="sub">${esc(I18N.t('انضم لفريق {team}', { team: I18N.countryLabel(c) }))}</span></span>`, c, 'join', '');
+}
+function toast(b) {
+  const c = config.countries.find((x) => x.id === b.country); if (!c) return;
+  const gi = b.giftImage || (b.gift && c.gift?.name === b.gift ? c.gift.image : '');
+  addToast(`<img class="av" src="${esc(b.avatar || '')}" onerror="this.style.visibility='hidden'"><span>${esc(b.user || '')}<span class="sub">${b.gift ? esc(I18N.t('أرسل {gift}', { gift: b.gift })) + (b.count > 1 ? ' ×' + b.count : '') : esc(I18N.t('دعم'))}</span></span>${gi ? `<img class="gi" src="${esc(gi)}">` : ''}`, c, '', '+' + b.amount);
+}
+function addToast(html, c, cls, pts) {
+  const box = document.getElementById('toasts');
+  const el = document.createElement('div'); el.className = 'toast ' + cls; el.innerHTML = html;
+  const fc = document.createElement('canvas'); fc.width = 96; fc.height = 64; fc.getContext('2d').drawImage(Flags.get(c.flag), 0, 0, 96, 64);
+  const p = document.createElement('span'); p.className = 'pts'; p.textContent = pts;
+  el.append(p, fc);
+  box.prepend(el);
+  while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => el.classList.add('hide'), 4200);
+  setTimeout(() => el.remove(), 4900);
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+function onWin(w) {
+  const c = config.countries.find((x) => x.id === w.country); if (!c) return;
+  const box = document.getElementById('winner');
+  const fc = box.querySelector('canvas'); const g = fc.getContext('2d'); g.clearRect(0, 0, 600, 400); g.drawImage(Flags.get(c.flag), 0, 0, 600, 400);
+  box.querySelector('.wname').textContent = I18N.countryLabel(c);
+  box.classList.add('show');
+  for (let i = 0; i < 260; i++) particles.push({ x: Math.random() * W, y: -Math.random() * 600, vx: (Math.random() - 0.5) * 120, vy: 250 + Math.random() * 300, r: 6 + Math.random() * 10, c: `hsl(${Math.random() * 360},90%,60%)`, rot: Math.random() * 6, life: 6, confetti: true });
+  if (soundOn() && config.music.winnerSong) music.play(song(c.id), Number(config.game.autoResetSec) || 20, true);
+}
+function onReset() { document.getElementById('winner').classList.remove('show'); for (const l of lanes.values()) l.floats = []; if (soundOn()) music.stop(); }
+
+/* ---------------- الصوت ---------------- */
+const soundBtn = document.getElementById('sound');
+music.onBlocked = () => { if (!PREVIEW) soundBtn.style.display = 'block'; };
+soundBtn.onclick = () => { music.unlock(); soundBtn.style.display = 'none'; };
+document.addEventListener('click', () => { music.unlock(); soundBtn.style.display = 'none'; });
+
+/* ---------------- رسم خلفية الصفوف ---------------- */
+const bgCache = new Map();
+function rowLayers(h, hueShift) {
+  const k = h + '|' + hueShift;
+  if (bgCache.has(k)) return bgCache.get(k);
+  const w = 1000;
+  const sky = document.createElement('canvas'); sky.width = w; sky.height = h;
+  let g = sky.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, `hsl(${285 + hueShift},45%,22%)`); gr.addColorStop(0.45, `hsl(${330 + hueShift},55%,42%)`); gr.addColorStop(0.75, `hsl(${15 + hueShift},80%,58%)`); gr.addColorStop(1, `hsl(${30 + hueShift},90%,62%)`);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const sun = g.createRadialGradient(w * 0.72, h * 0.72, 0, w * 0.72, h * 0.72, h * 0.9);
+  sun.addColorStop(0, 'rgba(255,220,150,.75)'); sun.addColorStop(0.25, 'rgba(255,170,90,.3)'); sun.addColorStop(1, 'rgba(255,150,90,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, w, h);
+  // جبال وأشجار (تتكرر بشكل سلس للتمرير)
+  const far = document.createElement('canvas'); far.width = w; far.height = h; g = far.getContext('2d');
+  const hill = (base, amp, col, seeds) => {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 5) { let y = base; seeds.forEach(([k, a, p]) => (y -= Math.sin((x / w) * Math.PI * 2 * k + p) * a * amp)); g.lineTo(x, y); }
+    g.lineTo(w, h); g.fill();
+  };
+  hill(h * 0.6, h * 0.12, `hsla(${290 + hueShift},35%,30%,.75)`, [[2, 1, 0.3], [5, 0.5, 1.2], [9, 0.25, 2]]);
+  hill(h * 0.7, h * 0.07, `hsla(${300 + hueShift},40%,20%,.85)`, [[3, 1, 2.1], [7, 0.6, 0.4], [13, 0.2, 1]]);
+  g.fillStyle = 'rgba(25,8,20,.9)';
+  for (let i = 0; i < 5; i++) { // أشجار سافانا (أكاسيا)
+    const x = 90 + i * 200 + (i % 2) * 40, base = h * 0.76, th = h * (0.16 + (i % 3) * 0.04);
+    g.fillRect(x - 2, base - th, 4, th);
+    g.beginPath(); g.ellipse(x, base - th, h * 0.13, h * 0.035, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x - h * 0.06, base - th + h * 0.02, h * 0.07, h * 0.022, 0, 0, Math.PI * 2); g.fill();
+  }
+  const res = { sky, far };
+  bgCache.set(k, res);
+  return res;
+}
+
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+
+function drawRow(ct, lane, rank, y, rowH, dt) {
+  const x0 = 40, w = 1000;
+  const isLeader = rank === 0 && (state.points[ct.id] || 0) > 0;
+  const L = rowLayers(Math.round(rowH), (config.countries.indexOf(ct) * 13) % 40 - 15);
+  ctx.save();
+  roundRect(ctx, x0, y, w, rowH, 26); ctx.save(); ctx.clip();
+  ctx.drawImage(L.sky, x0, y);
+  const off = (lane.scroll * 0.35) % w;
+  ctx.drawImage(L.far, x0 - off, y); ctx.drawImage(L.far, x0 - off + w, y);
+  // أعلام على أعمدة بالخلفية
+  const flag = Flags.get(ct.flag);
+  const bfs = Math.max(0, Number(config.game.bgFlagScale ?? 1));
+  for (let i = 0; i < 2 && bfs > 0; i++) {
+    let fx = x0 + ((i * 520 + 380 - lane.scroll * 0.6) % 1040 + 1040) % 1040 - 20;
+    const fh = rowH * 0.2 * bfs, fw = fh * 1.5, poleBottom = y + rowH * 0.78, fy = Math.max(y + 4, poleBottom - rowH * 0.58 * Math.min(1.3, 0.75 + bfs * 0.25));
+    ctx.fillStyle = 'rgba(40,20,20,.8)'; ctx.fillRect(fx - 2, fy, Math.max(3, 3 * bfs), poleBottom - fy);
+    const t = performance.now() / 300;
+    for (let s = 0; s < 12; s++) { const sw = fw / 12; ctx.drawImage(flag, (flag.width / 12) * s, 0, flag.width / 12, flag.height, fx + s * sw, fy + Math.sin(t + s * 0.6) * fh * 0.06 * (s / 12), sw + 0.6, fh); }
+  }
+  // الأرض
+  const gy = y + rowH * 0.8;
+  const gg = ctx.createLinearGradient(0, gy, 0, y + rowH);
+  gg.addColorStop(0, '#7a4a28'); gg.addColorStop(1, '#3d2414');
+  ctx.fillStyle = gg; ctx.fillRect(x0, gy, w, rowH * 0.2);
+  ctx.fillStyle = 'rgba(255,220,170,.18)';
+  const goff = lane.scroll % 60;
+  for (let gx = x0 - goff; gx < x0 + w; gx += 60) ctx.fillRect(gx, gy + rowH * 0.09, 30, 3);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x0, gy, w, 3);
+
+  // خط النهاية
+  const trackStart = x0 + 30 + 300 * Math.max(0.4, Math.min(1.6, Number(config.game.badgeScale) || 1)), trackEnd = x0 + w - 20;
+  if (config.game.mode === 'target') {
+    const fxl = trackEnd - 6, sq = rowH * 0.05;
+    for (let r = 0; r * sq < rowH * 0.24; r++) for (let c2 = 0; c2 < 2; c2++) { ctx.fillStyle = (r + c2) % 2 ? '#fff' : '#111'; ctx.fillRect(fxl + c2 * sq - sq, gy - rowH * 0.04 + r * sq, sq, sq); }
+  }
+
+  // النمر
+  const tigerScale = rowH * 0.0048;
+  const halfLen = 150 * tigerScale;
+  const back = 215 * tigerScale, front = 185 * tigerScale;   // من مركز النمر لطرف الذيل / الأنف
+  const tx = trackStart - 20 + back + lane.disp * (trackEnd - trackStart + 20 - back - front);
+  const groundY = gy + rowH * 0.1;
+  // ظل على الأرض
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(tx, groundY + 2, halfLen * 1.05, rowH * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+  if (lane.boost > 0.05) { // توهج عند الدعم
+    const gl = ctx.createRadialGradient(tx, groundY - rowH * 0.3, 0, tx, groundY - rowH * 0.3, rowH * 0.7);
+    gl.addColorStop(0, `rgba(255,230,120,${0.45 * Math.min(1, lane.boost)})`); gl.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = gl; ctx.fillRect(x0, y, w, rowH);
+    ctx.strokeStyle = `rgba(255,255,255,${0.5 * Math.min(1, lane.boost)})`; ctx.lineWidth = 3;   // خطوط سرعة
+    for (let i = 0; i < 6; i++) { const ly = y + rowH * (0.25 + i * 0.09), lx = tx - halfLen * 1.3 - ((performance.now() / 2 + i * 70) % 160); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - 70, ly); ctx.stroke(); }
+  }
+  const drawn = media && media.draw(ctx, tx, groundY, rowH * (Number(config.animal.size) || 0.66), lane.phase, flag, { flagAlpha: config.animal.flagAlpha });
+  if (!drawn) lane.tiger.draw(ctx, tx, groundY, tigerScale, lane.phase, flag, { flagAlpha: config.animal.flagAlpha, stripes: config.animal.stripes, mood: lane.boost > 0.5 ? 1 : 0 });
+  // غبار
+  if (Math.random() < 0.5 + lane.boost) particles.push({ x: tx - halfLen * 0.7, y: groundY - 4, vx: -60 - Math.random() * 120, vy: -20 - Math.random() * 40, r: 4 + Math.random() * 7, life: 0.7, max: 0.7, dust: true, clip: [x0, y, w, rowH] });
+  // نصوص +نقاط
+  for (const f of lane.floats) {
+    f.t += dt;
+    const a = Math.max(0, 1 - f.t / 1.4);
+    ctx.font = `900 ${f.big ? rowH * 0.24 : rowH * 0.17}px Cairo, Tahoma`; ctx.textAlign = 'center'; ctx.direction = 'ltr';
+    ctx.lineWidth = 7; ctx.strokeStyle = `rgba(80,30,0,${a})`; ctx.fillStyle = `rgba(255,225,70,${a})`;
+    const fy = groundY - rowH * 0.45 - f.t * rowH * 0.3;
+    ctx.strokeText(f.text, tx + rowH * 0.2, fy); ctx.fillText(f.text, tx + rowH * 0.2, fy);
+  }
+  lane.floats = lane.floats.filter((f) => f.t < 1.4);
+  ctx.restore(); // clip
+
+  // الإطار
+  ctx.lineWidth = isLeader ? 7 : 3;
+  ctx.strokeStyle = isLeader ? '#ffcf3a' : 'rgba(255,255,255,.14)';
+  if (isLeader) { ctx.shadowColor = 'rgba(255,200,40,.9)'; ctx.shadowBlur = 24; }
+  roundRect(ctx, x0, y, w, rowH, 26); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // بطاقة الدولة
+  const sc = Math.max(0.4, Math.min(1.6, Number(config.game.badgeScale) || 1));
+  const bh = Math.min(rowH * 0.94, rowH * 0.64 * sc), bw = 300 * sc, bx = x0 + 16, by = y + (rowH - bh) / 2;
+  ctx.fillStyle = 'rgba(18,8,18,.88)'; roundRect(ctx, bx, by, bw, bh, bh * 0.28); ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = isLeader ? '#ffcf3a' : 'rgba(255,90,140,.55)'; ctx.stroke();
+  const cr = bh * 0.27, cx = bx + cr + 14, cy = y + rowH / 2;
+  ctx.fillStyle = rank === 0 ? '#ffcf3a' : rank === 1 ? '#d9dde3' : rank === 2 ? '#e09a5a' : '#3a2a3a';
+  ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rank < 3 ? '#2a1600' : '#fff'; ctx.font = `900 ${cr * 1.3}px Cairo, Tahoma`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(rank + 1), cx, cy + cr * 0.08);
+  if (rank === 0 && isLeader) { ctx.font = `${cr * 1.1}px serif`; ctx.fillText('👑', cx, cy - cr * 1.25); }
+  const fh = bh * 0.5, fw = fh * 1.5, fx = cx + cr + 12, fy = cy - fh / 2;
+  ctx.save(); roundRect(ctx, fx, fy, fw, fh, 6); ctx.clip(); ctx.drawImage(flag, fx, fy, fw, fh); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; roundRect(ctx, fx, fy, fw, fh, 6); ctx.stroke();
+  const tx2 = fx + fw + 12, maxW = bx + bw - tx2 - 10;
+  const rtl = I18N.LANGS[I18N.getLang()].dir === 'rtl', txX = rtl ? bx + bw - 12 : tx2;
+  ctx.direction = rtl ? 'rtl' : 'ltr'; ctx.textAlign = rtl ? 'right' : 'left';
+  ctx.fillStyle = '#fff'; ctx.font = `800 ${bh * 0.22}px Cairo, Tahoma`;
+  ctx.fillText(I18N.countryLabel(ct), txX, cy - bh * 0.17, maxW);
+  ctx.direction = 'ltr'; ctx.textAlign = rtl ? 'right' : 'left';
+  const pts = state.points[ct.id] || 0;
+  lane.shown = lane.shown == null ? pts : lane.shown + (pts - lane.shown) * Math.min(1, dt * 8);
+  ctx.font = `900 ${bh * 0.34}px Cairo, Tahoma`; ctx.fillStyle = '#ffd23f';
+  ctx.fillText(Math.round(lane.shown).toLocaleString('en-US'), txX, cy + bh * 0.2, maxW);
+  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+}
+
+/* ---------------- الحلقة الرئيسية ---------------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  ctx.clearRect(0, 0, W, H);
+  if (!document.body.classList.contains('transparent')) {
+    const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#120a16'); bg.addColorStop(1, '#06040a'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  }
+  const list = sorted(), n = list.length || 1;
+  const gap = 16, rowH = Math.min(220, (layout.bottom - layout.top - gap * (n - 1)) / n);
+  list.forEach((ct, rank) => {
+    const lane = lanes.get(ct.id); if (!lane) return;
+    const ty = layout.top + rank * (rowH + gap);
+    lane.y = lane.y == null ? ty : lane.y + (ty - lane.y) * Math.min(1, dt * 7);
+    const target = progressOf(ct.id);
+    const prev = lane.disp;
+    lane.disp += (target - lane.disp) * Math.min(1, dt * 5);
+    lane.vel = (lane.disp - prev) / Math.max(dt, 0.001);
+    const speed = 15 + Math.min(22, Math.abs(lane.vel) * 90) + lane.boost * 10;
+    lane.phase += dt * speed;
+    lane.scroll += dt * (160 + Math.min(700, Math.abs(lane.vel) * 3000) + lane.boost * 300);
+    lane.boost = Math.max(0, lane.boost - dt * 0.9);
+  });
+  // نرسم من الأسفل للأعلى حتى يظهر المتصدر فوق عند التبديل
+  [...list].map((ct, rank) => [ct, rank]).sort((a, b) => b[1] - a[1]).forEach(([ct, rank]) => { const l = lanes.get(ct.id); if (l) drawRow(ct, l, rank, l.y, rowH, dt); });
+
+  // جسيمات
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.life -= dt;
+    if (p.life <= 0 || p.y > H + 50) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.dust) {
+      p.vy += 30 * dt; ctx.save(); ctx.beginPath(); ctx.rect(...p.clip); ctx.clip();
+      ctx.fillStyle = `rgba(210,170,120,${0.35 * (p.life / p.max)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.6 - p.life / p.max), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    } else if (p.confetti) {
+      p.rot += dt * 6; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c; ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); ctx.restore();
+    }
+  }
+  // عدّاد الجولة الجديدة
+  if (state.winner && state.roundEndsAt) {
+    const s = Math.max(0, Math.ceil((state.roundEndsAt - Date.now()) / 1000));
+    document.querySelector('#winner .wcount').textContent = I18N.t('جولة جديدة خلال {s} ثانية', { s });
+  } else document.querySelector('#winner .wcount').textContent = '';
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- التشغيل ---------------- */
+document.fonts && document.fonts.ready.then(() => { Flags.clear(); buildLegend(); });
+applyConfig(config);
+requestAnimationFrame(frame);
+
+if (DEMO) {
+  // وضع تجربة بدون سيرفر — نقاط عشوائية
+  config.countries.forEach((c) => (state.points[c.id] = 0));
+  const users = ['Ahmad', 'Sara', 'Kawa', 'Mehmet', 'Lina', 'Omar', 'Rojin', 'Ali'];
+  setInterval(() => {
+    if (state.winner) return;
+    const c = config.countries[Math.floor(Math.random() * config.countries.length)];
+    const amt = [10, 10, 20, 50, 100, 30][Math.floor(Math.random() * 6)] * (1 + (c.id === 'ku' || c.id === 'sy' ? 1 : 0));
+    state.points[c.id] += amt;
+    onBoost({ country: c.id, amount: amt, user: users[Math.floor(Math.random() * users.length)], gift: c.gift.name, count: amt / 10, kind: 'gift' });
+    onState(state);
+    if (config.game.mode === 'target' && state.points[c.id] >= config.game.target) {
+      state.winner = c.id; state.roundEndsAt = Date.now() + 8000; onWin({ country: c.id });
+      setTimeout(() => { config.countries.forEach((x) => (state.points[x.id] = 0)); state.winner = null; onReset(); onState(state); }, 8000);
+    }
+  }, 450);
+  if (qs.get('target')) config.game.target = Number(qs.get('target'));
+} else {
+  const connEl = document.getElementById('conn');
+  connectEvents({
+    open: () => (connEl.style.display = 'none'),
+    error: () => (connEl.style.display = 'block'),
+    config: applyConfig, state: onState, boost: onBoost, win: onWin, reset: onReset, join: onJoin
+  });
+}
+</script>
+</body>
+</html>

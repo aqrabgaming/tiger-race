@@ -1,0 +1,37 @@
+{
+  "name": "tiger-race",
+  "productName": "Tiger Race",
+  "version": "1.2.0",
+  "description": "Tiger Race — interactive TikTok LIVE game / سباق النمور",
+  "author": "Tiger Race",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.js",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "^2.0.0"
+  },
+  "engines": { "node": ">=18" },
+  "build": {
+    "appId": "com.tigerrace.tiktoklive",
+    "productName": "Tiger Race",
+    "copyright": "Tiger Race",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["server.js", "public/**/*", "electron/**/*", "build/icon.*", "package.json"],
+    "asarUnpack": ["public/**/*"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tiger Race",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "TigerRace-Setup-${version}.exe"
+    }
+  }
+}

@@ -1,0 +1,411 @@
+/*
+ * سباق النمور — سيرفر اللعبة
+ * يتصل بلايف تيك توك (مكتبة tiktok-live-connector)، يحسب النقاط،
+ * ويرسل التحديثات لحظياً لواجهة اللعبة ولوحة التحكم.
+ * لا يحتاج إلا Node.js + مكتبة tiktok-live-connector.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { exec } = require('child_process');
+
+const PORT = Number(process.env.PORT) || 3939;
+const ROOT = __dirname;
+const PUBLIC = path.join(ROOT, 'public');
+// مكان حفظ الإعدادات والملفات المرفوعة (بالتطبيق المثبّت: مجلد بيانات المستخدم)
+const DATA = process.env.TIGER_DATA_DIR || ROOT;
+fs.mkdirSync(DATA, { recursive: true });
+const MEDIA = path.join(DATA, 'media');
+const CONFIG_FILE = path.join(DATA, 'config.json');
+const GIFTS_FILE = path.join(DATA, 'gifts-cache.json');
+const DEFAULT_CONFIG = require('./public/defaults.js');
+const I18N = require('./public/i18n.js');
+fs.mkdirSync(MEDIA, { recursive: true });
+
+let TikTok = null;
+try { TikTok = require('tiktok-live-connector'); }
+catch (e) { console.warn('⚠️  مكتبة tiktok-live-connector غير مثبتة — شغّل: npm install'); }
+
+/* ------------------------------ الإعدادات ------------------------------ */
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function deepMerge(base, over) {
+  if (Array.isArray(base) || Array.isArray(over)) return over !== undefined ? over : base;
+  if (typeof base !== 'object' || base === null) return over !== undefined ? over : base;
+  const out = { ...base };
+  for (const k of Object.keys(over || {})) out[k] = deepMerge(base[k], over[k]);
+  return out;
+}
+let config = clone(DEFAULT_CONFIG);
+try { config = deepMerge(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch (_) {}
+// النصوص الافتراضية القديمة → فاضي، حتى تتبدل حسب اللغة
+for (const [k, olds] of [['title', ['سباق النمور']], ['subtitle', ['اكتب اسم دولتك بالتعليقات وشجّع نمرها!', 'اكتب اسم دولتك بالتعليقات وادعم نمرها بالهدايا!']]]) if (olds.includes(config[k])) config[k] = '';
+function saveConfig() { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2)); }
+
+let gifts = [];
+try { gifts = JSON.parse(fs.readFileSync(GIFTS_FILE, 'utf8')); } catch (_) {}
+
+/* ------------------------------ حالة اللعبة ------------------------------ */
+const state = { points: {}, winner: null, roundEndsAt: null, round: 1 };
+const teams = new Map();      // uniqueId -> countryId
+const streaks = new Map();    // تتبع سلاسل الهدايا المتكررة
+let resetTimer = null;
+
+function country(id) { return config.countries.find((c) => c.id === id); }
+function ensurePoints() {
+  for (const c of config.countries) if (typeof state.points[c.id] !== 'number') state.points[c.id] = 0;
+  for (const id of Object.keys(state.points)) if (!country(id)) delete state.points[id];
+}
+ensurePoints();
+
+function addPoints(countryId, amount, meta = {}) {
+  const c = country(countryId);
+  if (!c || !amount || state.winner) return;
+  state.points[countryId] = Math.max(0, (state.points[countryId] || 0) + amount);
+  broadcast('boost', { country: countryId, amount, ...meta });
+  scheduleState();
+  if (config.game.mode === 'target' && state.points[countryId] >= config.game.target) declareWinner(countryId);
+}
+
+function declareWinner(countryId) {
+  state.winner = countryId;
+  const sec = Number(config.game.autoResetSec) || 0;
+  state.roundEndsAt = sec > 0 ? Date.now() + sec * 1000 : null;
+  broadcast('win', { country: countryId, roundEndsAt: state.roundEndsAt });
+  pushState();
+  log('🏆', 'فاز {name} بالسباق!', { cid: countryId, name: country(countryId)?.name || countryId });
+  clearTimeout(resetTimer);
+  if (sec > 0) resetTimer = setTimeout(resetGame, sec * 1000);
+}
+
+function resetGame() {
+  clearTimeout(resetTimer);
+  for (const id of Object.keys(state.points)) state.points[id] = 0;
+  state.winner = null; state.roundEndsAt = null; state.round++;
+  streaks.clear();
+  broadcast('reset', {});
+  pushState();
+  log('🔄', 'بدأت الجولة {n}', { n: state.round });
+}
+
+/* ------------------------------ البث اللحظي (SSE) ------------------------------ */
+const clients = new Set();
+function send(res, type, data) { res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+function broadcast(type, data) { for (const res of clients) send(res, type, data); }
+let stateTimer = null;
+function pushState() { stateTimer = null; broadcast('state', state); }
+function scheduleState() { if (!stateTimer) stateTimer = setTimeout(pushState, 80); }
+setInterval(() => broadcast('ping', Date.now()), 15000);
+
+const logs = [];
+function log(icon, text, vars = {}, extra = {}) {
+  const entry = { t: Date.now(), icon, text, vars, ...extra };
+  logs.push(entry); if (logs.length > 200) logs.shift();
+  broadcast('log', entry);
+}
+
+/* ------------------------------ الاتصال بتيك توك ------------------------------ */
+let conn = null;
+let manualDisconnect = true;
+let reconnectTimer = null;
+let reconnectDelay = 5000;
+const status = { state: 'disconnected', message: 'غير متصل', vars: {}, retryIn: 0, username: '', roomId: null, viewers: 0, likes: 0, gifts: 0, comments: 0, since: null, library: !!TikTok };
+
+function setStatus(st, message, extra = {}, vars = {}) {
+  Object.assign(status, { state: st, message, vars, retryIn: 0 }, extra);
+  broadcast('status', status);
+  console.log(`[${st}] ${I18N.t(message, vars, 'en')}`);
+}
+
+function userOf(d) {
+  const u = d.user || d;
+  const pic = u.profilePictureUrl || u.profilePicture?.url?.[0] || u.profilePicture?.urls?.[0] || u.profilePicture?.urlList?.[0] || '';
+  return { id: u.uniqueId || u.userId || String(u.id || ''), name: u.nickname || u.uniqueId || 'مشاهد', avatar: pic };
+}
+function giftOf(d) {
+  const gd = d.giftDetails || d.gift || {};
+  const ex = d.extendedGiftInfo || {};
+  return {
+    id: d.giftId ?? gd.id ?? ex.id ?? null,
+    name: d.giftName || gd.giftName || gd.name || ex.name || 'Gift',
+    diamonds: Number(d.diamondCount ?? gd.diamondCount ?? ex.diamond_count ?? 1) || 1,
+    type: Number(d.giftType ?? gd.giftType ?? gd.type ?? ex.type ?? 0),
+    repeatCount: Number(d.repeatCount ?? 1) || 1,
+    repeatEnd: Boolean(d.repeatEnd),
+    groupId: d.groupId || d.comboId || '',
+    image: d.giftPictureUrl || gd.giftImage?.giftPictureUrl || gd.image?.url_list?.[0] || gd.icon?.url?.[0] || ex.image?.url_list?.[0] || ''
+  };
+}
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+
+let aliasCache = new Map();
+function countryByComment(text) {   // بيتعرّف على اسم الدولة بأي لغة (وحتى إيموجي العلم)
+  let best = null, score = 0;
+  for (const c of config.countries) { const sc = I18N.matchScore(text, c, aliasCache); if (sc > score) { score = sc; best = c; } }
+  return best;
+}
+function countryByGift(g) {
+  return config.countries.find((c) => c.gift && ((c.gift.id && g.id && String(c.gift.id) === String(g.id)) || (c.gift.name && norm(c.gift.name) === norm(g.name))));
+}
+
+function wire(c) {
+  c.on('chat', (d) => {
+    status.comments++;
+    const u = userOf(d);
+    const found = countryByComment(d.comment);
+    if (found) {
+      const changed = teams.get(u.id) !== found.id;
+      teams.set(u.id, found.id);
+      if (changed) { broadcast('join', { user: u.name, avatar: u.avatar, country: found.id }); log('🤝', '{user} انضم لفريق {team}', { user: u.name, tid: found.id, team: found.name }, { kind: 'join' }); }
+      if (config.game.pointsPerComment > 0) addPoints(found.id, Number(config.game.pointsPerComment), { user: u.name, avatar: u.avatar, kind: 'comment' });
+    }
+    log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
+  });
+
+  c.on('gift', (d) => {
+    const u = userOf(d);
+    const g = giftOf(d);
+    let count;
+    if (g.type === 1) {                         // هدية قابلة للتكرار (سلسلة) — نحسب الزيادة فوراً
+      const key = `${u.id}|${g.id}|${g.groupId}`;
+      const prev = streaks.get(key) || 0;
+      count = g.repeatCount - prev;
+      if (g.repeatEnd) streaks.delete(key); else streaks.set(key, g.repeatCount);
+    } else count = g.repeatCount || 1;
+    if (count <= 0) return;
+    status.gifts += count;
+
+    let target = countryByGift(g);
+    if (target) teams.set(u.id, target.id);
+    else if (config.game.otherGifts === 'team' && teams.has(u.id)) target = country(teams.get(u.id));
+
+    const pts = Math.round(g.diamonds * count * Number(config.game.pointsPerDiamond || 1));
+    if (target) log('🎁', '{user} أرسل {gift} ×{count} ← {team} +{pts}', { user: u.name, gift: g.name, count, tid: target.id, team: target.name, pts }, { kind: 'gift' });
+    else log('🎁', '{user} أرسل {gift} ×{count} (بدون فريق)', { user: u.name, gift: g.name, count }, { kind: 'gift' });
+    if (target) addPoints(target.id, pts, { user: u.name, avatar: u.avatar, gift: g.name, giftImage: g.image, count, kind: 'gift' });
+  });
+
+  c.on('like', (d) => {
+    const u = userOf(d);
+    const n = Number(d.likeCount || 1);
+    if (d.totalLikeCount) status.likes = Number(d.totalLikeCount); else status.likes += n;
+    const team = teams.get(u.id);
+    if (team && config.game.pointsPerLike > 0) addPoints(team, Math.round(n * Number(config.game.pointsPerLike)), { user: u.name, kind: 'like' });
+    scheduleStatus();
+  });
+
+  c.on('roomUser', (d) => { status.viewers = Number(d.viewerCount || 0); scheduleStatus(); });
+  c.on('member', (d) => log('👋', '{user} دخل البث', { user: userOf(d).name }, { kind: 'member' }));
+  c.on('streamEnd', () => { setStatus('ended', 'انتهى البث المباشر'); scheduleReconnect(); });
+  c.on('disconnected', () => {
+    if (manualDisconnect) return;
+    setStatus('reconnecting', 'انقطع الاتصال — جاري إعادة المحاولة…');
+    scheduleReconnect();
+  });
+  c.on('error', (e) => console.warn('TikTok error:', e?.message || e));
+}
+
+let statusTimer = null;
+function scheduleStatus() { if (!statusTimer) statusTimer = setTimeout(() => { statusTimer = null; broadcast('status', status); }, 1000); }
+
+function explainError(e) {
+  const m = String(e?.message || e || '');
+  if (/offline|not.*live|isn't online|ended|LIVE has ended|UserOfflineError/i.test(m)) return 'الحساب ليس في بث مباشر الآن — افتح اللايف ثم اضغط اتصال';
+  if (/not found|user.*exist|404/i.test(m)) return 'اسم المستخدم غير صحيح';
+  if (/rate|429|sign/i.test(m)) return 'تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key';
+  if (/ENOTFOUND|ECONN|timeout|network/i.test(m)) return 'مشكلة بالإنترنت — تأكد من الاتصال';
+  return ['فشل الاتصال: {err}', { err: m.slice(0, 160) }];
+}
+
+async function connectTikTok(username) {
+  username = String(username || config.username || '').replace(/^@/, '').trim();
+  if (!username) return setStatus('error', 'اكتب اسم المستخدم أولاً');
+  if (!TikTok) return setStatus('error', 'مكتبة tiktok-live-connector غير مثبتة — شغّل npm install');
+  await disconnectTikTok(true);
+  manualDisconnect = false;
+  if (config.username !== username) { config.username = username; saveConfig(); broadcast('config', config); }
+
+  const Conn = TikTok.TikTokLiveConnection || TikTok.WebcastPushConnection;
+  const opts = { processInitialData: false, enableExtendedGiftInfo: true, fetchRoomInfoOnConnect: true };
+  if (config.signApiKey) opts.signApiKey = config.signApiKey;
+  conn = new Conn(username, opts);
+  wire(conn);
+  setStatus('connecting', 'جاري الاتصال بلايف @{u}…', { username, roomId: null }, { u: username });
+  try {
+    const st = await conn.connect();
+    reconnectDelay = 5000;
+    setStatus('connected', 'متصل بلايف @{u} ✅', { roomId: st?.roomId || null, since: Date.now() }, { u: username });
+    log('✅', 'تم الاتصال بلايف @{u}', { u: username });
+    loadGifts();
+  } catch (e) {
+    { const ex = explainError(e); Array.isArray(ex) ? setStatus('error', ex[0], {}, ex[1]) : setStatus('error', ex); }
+    scheduleReconnect();
+  }
+}
+
+async function disconnectTikTok(silent) {
+  manualDisconnect = true;
+  clearTimeout(reconnectTimer);
+  if (conn) { try { await conn.disconnect(); } catch (_) {} conn.removeAllListeners?.(); conn = null; }
+  if (!silent) setStatus('disconnected', 'غير متصل', { since: null, roomId: null });
+}
+
+function scheduleReconnect() {
+  if (manualDisconnect || !config.autoReconnect) return;
+  clearTimeout(reconnectTimer);
+  const wait = reconnectDelay;
+  reconnectDelay = Math.min(reconnectDelay * 1.6, 60000);
+  status.retryIn = Math.round(wait / 1000);
+  broadcast('status', status);
+  reconnectTimer = setTimeout(() => { if (!manualDisconnect) connectTikTok(config.username); }, wait);
+}
+
+async function loadGifts() {
+  if (!conn) return;
+  const fn = conn.fetchAvailableGifts || conn.getAvailableGifts;
+  if (!fn) return;
+  try {
+    const list = await fn.call(conn);
+    const arr = Array.isArray(list) ? list : (list?.gifts || []);
+    const mapped = arr.map((g) => ({
+      id: g.id, name: g.name,
+      diamonds: g.diamond_count ?? g.diamondCount ?? 0,
+      image: g.image?.url_list?.[0] || g.image?.urlList?.[0] || g.icon?.url_list?.[0] || ''
+    })).filter((g) => g.name).sort((a, b) => a.diamonds - b.diamonds);
+    if (mapped.length) {
+      gifts = mapped;
+      fs.writeFileSync(GIFTS_FILE, JSON.stringify(gifts));
+      broadcast('gifts', gifts);
+      // تحديث صور الهدايا المختارة تلقائياً
+      let touched = false;
+      for (const c of config.countries) {
+        const m = gifts.find((g) => (c.gift.id && String(g.id) === String(c.gift.id)) || norm(g.name) === norm(c.gift.name));
+        if (m && (c.gift.image !== m.image || c.gift.id !== m.id)) { c.gift.image = m.image; c.gift.id = m.id; touched = true; }
+      }
+      if (touched) { saveConfig(); broadcast('config', config); }
+    }
+  } catch (e) { console.warn('تعذر جلب قائمة الهدايا:', e?.message || e); }
+}
+
+/* ------------------------------ HTTP ------------------------------ */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime' };
+
+function serveFile(res, file, req) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const range = req.headers.range;
+    if (range && /^bytes=/.test(range)) {            // دعم التقديم في ملفات الصوت والفيديو
+      const [s, e] = range.replace('bytes=', '').split('-');
+      const start = Number(s) || 0, end = e ? Number(e) : st.size - 1;
+      res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+function readBody(req, limit = 300 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); }
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const p = decodeURIComponent(url.pathname);
+  try {
+    if (p === '/' || p === '/panel') return serveFile(res, path.join(PUBLIC, 'panel.html'), req);
+    if (p === '/overlay') return serveFile(res, path.join(PUBLIC, 'overlay.html'), req);
+
+    if (p === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
+      res.write('retry: 2000\n\n');
+      clients.add(res);
+      send(res, 'config', config); send(res, 'state', state); send(res, 'status', status);
+      if (url.searchParams.get('panel')) { send(res, 'gifts', gifts); send(res, 'logs', logs.slice(-80)); }
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+
+    if (p.startsWith('/api/')) {
+      if (req.method === 'GET' && p === '/api/config') return json(res, 200, config);
+      if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+
+      if (p === '/api/upload') {
+        const buf = await readBody(req);
+        const orig = String(url.searchParams.get('name') || 'file');
+        const ext = (path.extname(orig).toLowerCase().match(/^\.[a-z0-9]{1,5}$/) || [''])[0];
+        const name = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}${ext}`;
+        fs.writeFileSync(path.join(MEDIA, name), buf);
+        return json(res, 200, { url: '/media/' + name, name: orig });
+      }
+
+      const body = JSON.parse((await readBody(req, 5 * 1024 * 1024)).toString() || '{}');
+      switch (p) {
+        case '/api/config':
+          config = deepMerge(clone(DEFAULT_CONFIG), body);
+          if (Array.isArray(body.countries)) config.countries = body.countries;
+          ensurePoints(); saveConfig(); aliasCache = new Map();
+          broadcast('config', config); pushState();
+          return json(res, 200, { ok: true });
+        case '/api/connect': connectTikTok(body.username); return json(res, 200, { ok: true });
+        case '/api/disconnect': await disconnectTikTok(false); return json(res, 200, { ok: true });
+        case '/api/reset': resetGame(); return json(res, 200, { ok: true });
+        case '/api/points':
+          if (state.winner && body.force) { state.winner = null; }
+          addPoints(body.id, Number(body.delta) || 0, { user: body.user || 'اختبار', kind: body.kind || 'test', gift: body.gift, giftImage: body.giftImage, count: body.count });
+          return json(res, 200, { ok: true });
+        case '/api/setpoints':
+          for (const [id, v] of Object.entries(body.points || {})) if (country(id)) state.points[id] = Math.max(0, Number(v) || 0);
+          pushState(); return json(res, 200, { ok: true });
+        case '/api/factory-reset':
+          config = clone(DEFAULT_CONFIG); ensurePoints(); saveConfig(); aliasCache = new Map(); broadcast('config', config); pushState();
+          return json(res, 200, { ok: true });
+      }
+      return json(res, 404, { error: 'unknown' });
+    }
+
+    if (p.startsWith('/media/')) return serveFile(res, path.join(MEDIA, path.basename(p)), req);
+    const file = path.normalize(path.join(PUBLIC, p));
+    if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+    return serveFile(res, file, req);
+  } catch (e) {
+    console.error(e);
+    json(res, 500, { error: String(e.message || e) });
+  }
+});
+
+function start(port = PORT, { openBrowser = !process.env.NO_OPEN } = {}) {
+  return new Promise((resolve, reject) => {
+    const onErr = (e) => { server.off('listening', onOk); reject(e); };
+    const onOk = () => {
+      server.off('error', onErr);
+      const p = server.address().port, panel = `http://localhost:${p}/panel`;
+      console.log('\n🐯  Tiger Race / سباق النمور');
+      console.log(`   Panel:   ${panel}`);
+      console.log(`   Overlay: http://localhost:${p}/overlay\n`);
+      if (openBrowser) {
+        const cmd = process.platform === 'win32' ? `start "" "${panel}"` : process.platform === 'darwin' ? `open "${panel}"` : `xdg-open "${panel}"`;
+        exec(cmd, () => {});
+      }
+      resolve(p);
+    };
+    server.once('error', onErr); server.once('listening', onOk);
+    server.listen(port, '127.0.0.1');
+  });
+}
+async function stop() { await disconnectTikTok(true); await new Promise((r) => server.close(() => r())); }
+module.exports = { start, stop };
+
+if (require.main === module) {   // تشغيل مباشر: node server.js
+  start().catch((e) => {
+    if (e.code === 'EADDRINUSE') console.error(`❌ Port ${PORT} is busy — the game is probably already running: http://localhost:${PORT}/panel`);
+    else console.error(e);
+    process.exit(1);
+  });
+  process.on('SIGINT', async () => { await disconnectTikTok(true); process.exit(0); });
+}

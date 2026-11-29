@@ -1,0 +1,44 @@
+# بيبني ملف تثبيت ويندوز (TigerRace-Setup.exe) على سيرفرات GitHub تلقائياً
+name: Build Windows installer
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: |
+          npm install
+          npm install --save-dev electron@latest electron-builder@latest
+
+      - name: Build installer
+        run: npx electron-builder --win nsis --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload installer (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TigerRace-Setup
+          path: dist/*.exe
+
+      - name: Publish as a GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Tiger Race (build ${{ github.run_number }})
+          body: "Download TigerRace-Setup-*.exe below and run it to install. / نزّل ملف TigerRace-Setup ونصّبه."
+          files: dist/*.exe

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>🐯 لوحة تحكم سباق النمور</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0e0b13; --card: #18131f; --card2: #211a2b; --line: #2f2640; --txt: #eee8f5; --mut: #9d93ad; --acc: #ff3d7f; --acc2: #ffd23f; --ok: #2ecc71; --warn: #f5a623; --bad: #ff4d4d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--txt); font: 15px 'Cairo', Tahoma, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; padding: 12px 22px; background: rgba(14,11,19,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 19px; font-weight: 900; color: var(--acc2); white-space: nowrap; }
+  header { flex-wrap: wrap; row-gap: 8px; }
+  header button, header .pill { white-space: nowrap; }
+  header .sp { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 30px; background: var(--card2); border: 1px solid var(--line); font-weight: 700; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: #666; flex: none; }
+  .dot.connected { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .dot.connecting, .dot.reconnecting { background: var(--warn); animation: blink 1s infinite; }
+  .dot.error, .dot.ended { background: var(--bad); }
+  @keyframes blink { 50% { opacity: .3; } }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; padding: 20px; max-width: 1500px; margin: auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .side { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 14px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .card h2 small { color: var(--mut); font-weight: 500; font-size: 13px; margin-right: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--mut); font-size: 13px; }
+  label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--txt); font-size: 14px; }
+  input, select, button, textarea { font: inherit; color: var(--txt); }
+  input[type=text], input[type=number], input[type=password], select, textarea { background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; outline: none; width: 100%; }
+  input:focus, select:focus { border-color: var(--acc); }
+  input[type=range] { accent-color: var(--acc); }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--card2); border-radius: 10px; padding: 8px 14px; font-weight: 700; transition: .15s; }
+  button:hover { border-color: var(--acc); }
+  button.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button.ok { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
+  button.bad { background: #3a1820; border-color: #6a2232; color: #ffb3b3; }
+  button.sm { padding: 4px 10px; font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .status-box { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); }
+  .status-box .msg { font-size: 16px; font-weight: 800; display: flex; gap: 10px; align-items: center; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat { background: var(--card); border-radius: 10px; padding: 8px 10px; text-align: center; }
+  .stat b { display: block; font-size: 20px; color: var(--acc2); }
+  .stat span { color: var(--mut); font-size: 12px; }
+  .country { display: grid; grid-template-columns: 130px 1fr; gap: 14px; padding: 14px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); margin-bottom: 12px; }
+  .country .fl { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .country canvas.flag { width: 120px; height: 80px; border-radius: 8px; border: 1px solid #fff3; }
+  .country .pts { font-size: 26px; font-weight: 900; color: var(--acc2); }
+  .country .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .giftbtn { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-start; }
+  .giftbtn img { width: 30px; height: 30px; object-fit: contain; }
+  .tools button { direction: ltr; }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .preview { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #000; position: relative; }
+  .preview iframe { position: absolute; top: 0; left: 0; width: 1080px; height: 1920px; border: 0; transform-origin: 0 0; }
+  #log { height: 260px; overflow: auto; font-size: 13px; background: var(--card2); border-radius: 10px; padding: 8px; }
+  #log div { padding: 3px 0; border-bottom: 1px solid #ffffff08; }
+  #log time { color: var(--mut); font-size: 11px; margin-left: 6px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal.show { display: flex; }
+  .modal .box { width: min(900px, 94vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .gifts { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 12px; }
+  .gift { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); cursor: pointer; text-align: center; font-size: 12px; }
+  .gift:hover { border-color: var(--acc); }
+  .gift img { width: 52px; height: 52px; object-fit: contain; }
+  .gift .d { color: var(--acc2); }
+  .vol { display: inline-flex; align-items: center; gap: 8px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; }
+  .vol input { width: 130px; accent-color: var(--acc2); }
+  .vol b { min-width: 42px; font-size: 13px; color: var(--acc2); }
+  .vol button { border: 0; background: transparent; font-size: 18px; padding: 2px 4px; }
+  .vol.muted input { opacity: .35; }
+  .langs { display: inline-flex; gap: 4px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .langs button { border: 0; padding: 5px 10px; font-size: 13px; background: transparent; }
+  .langs button.on { background: var(--acc); color: #fff; }
+  html[dir=ltr] body { direction: ltr; }
+  .saved { color: var(--ok); font-size: 13px; opacity: 0; transition: .3s; }
+  .saved.on { opacity: 1; }
+  .hint { color: var(--mut); font-size: 13px; line-height: 1.7; }
+  code { background: var(--card2); padding: 2px 6px; border-radius: 6px; direction: ltr; display: inline-block; }
+  .file { position: relative; overflow: hidden; }
+  .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐯 سباق النمور — لوحة التحكم</h1>
+  <span class="pill"><span class="dot" id="hdot"></span><span id="hstatus">غير متصل</span></span>
+  <button class="pri" id="btnSave">💾 حفظ الإعدادات</button>
+  <span class="saved" id="saved">✓ تم الحفظ</span>
+  <span class="vol" title="🔊 صوت الأغاني"><button id="btnMute" class="sm">🔊</button><input type="range" min="0" max="1" step="0.01" data-k="music.volume"><b data-v="music.volume"></b></span>
+  <span class="sp"></span>
+  <span class="langs" id="langs" title="🌐 اللغة"></span>
+  <button onclick="window.open('/overlay','overlay','width=540,height=960')">🖥️ فتح واجهة اللعبة</button>
+  <button onclick="copyUrl()">📋 نسخ رابط الواجهة</button>
+</header>
+
+<main>
+<div>
+  <!-- الاتصال -->
+  <section class="card">
+    <h2>📡 الاتصال بلايف تيك توك</h2>
+    <div class="row">
+      <input type="text" id="username" placeholder="اسم الحساب بدون @ (مثال: esat.inal)" style="max-width:340px; direction:ltr; text-align:right">
+      <button class="ok" id="btnConnect">🔌 اتصال</button>
+      <button class="bad" id="btnDisconnect">⏹️ قطع الاتصال</button>
+      <label class="chk"><input type="checkbox" data-k="autoReconnect"> إعادة الاتصال تلقائياً</label>
+    </div>
+    <div class="status-box">
+      <div class="msg"><span class="dot" id="sdot"></span><span id="smsg">غير متصل</span></div>
+      <div class="stats">
+        <div class="stat"><b id="stViewers">0</b><span>مشاهد الآن</span></div>
+        <div class="stat"><b id="stLikes">0</b><span>لايك</span></div>
+        <div class="stat"><b id="stGifts">0</b><span>هدية</span></div>
+        <div class="stat"><b id="stComments">0</b><span>تعليق</span></div>
+        <div class="stat"><b id="stUptime">—</b><span>مدة الاتصال</span></div>
+        <div class="stat"><b id="stRoom" style="font-size:12px">—</b><span>Room ID</span></div>
+      </div>
+    </div>
+    <details style="margin-top:12px"><summary class="hint">إعدادات متقدمة</summary>
+      <div class="grid" style="margin-top:10px">
+        <label>Sign API Key (اختياري — من eulerstream.com إذا صار رفض بالاتصال)<input type="password" data-k="signApiKey" style="direction:ltr"></label>
+      </div>
+    </details>
+    <p class="hint" id="libWarn" style="display:none;color:var(--bad)">⚠️ مكتبة الاتصال بتيك توك غير مثبتة. أغلق البرنامج وشغّل <code>npm install</code> بمجلد اللعبة (أو شغّل ملف start من جديد).</p>
+  </section>
+
+  <!-- الأحجام والسرعة -->
+  <section class="card" style="border-color:var(--acc)">
+    <h2>📐 الأحجام والسرعة <small>التغيير بيبين فوراً بالمعاينة</small></h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+      <label>🏷️ حجم بطاقات الدول (الرقم والعلم والاسم والنقاط) <span class="row"><input type="range" min="0.4" max="1.6" step="0.05" data-k="game.badgeScale" style="flex:1"><b data-v="game.badgeScale"></b></span></label>
+      <label>🚩 حجم الأعلام اللي خلف النمر (0 = إخفاء) <span class="row"><input type="range" min="0" max="2.5" step="0.05" data-k="game.bgFlagScale" style="flex:1"><b data-v="game.bgFlagScale"></b></span></label>
+      <label>🐅 حجم النمر <span class="row"><input type="range" min="0.3" max="1.1" step="0.02" data-k="animal.size" style="flex:1"><b data-v="animal.size"></b></span></label>
+      <label>⚡ سرعة ركض النمر <span class="row"><input type="range" min="0.5" max="3" step="0.05" data-k="animal.motion" style="flex:1"><b data-v="animal.motion"></b></span></label>
+    </div>
+  </section>
+
+  <!-- الدول -->
+  <section class="card">
+    <h2>🌍 الدول والهدايا والأغاني <small>كل دولة: علم + هدية مخصصة + أغنية + كلمات التعليق</small></h2>
+    <div id="countries"></div>
+    <div class="row">
+      <button class="pri" id="btnAdd">➕ إضافة دولة</button>
+      <button id="btnReset">🔄 جولة جديدة (تصفير النقاط)</button>
+    </div>
+  </section>
+
+  <!-- اللعبة -->
+  <section class="card">
+    <h2>🎮 إعدادات اللعبة والنقاط</h2>
+    <div class="grid">
+      <label>عنوان اللعبة <small>(فاضي = حسب اللغة)</small><input type="text" data-k="title"></label>
+      <label>النص أسفل السباق <small>(فاضي = حسب اللغة)</small><input type="text" data-k="subtitle"></label>
+      <label>نوع السباق<select data-k="game.mode"><option value="target">يفوز أول من يصل للهدف</option><option value="relative">سباق مفتوح بلا نهاية</option></select></label>
+      <label>نقاط الفوز (الهدف)<input type="number" min="10" data-k="game.target"></label>
+      <label>نقاط لكل ماسة 💎 من الهدية<input type="number" min="0" step="0.1" data-k="game.pointsPerDiamond"></label>
+      <label>الهدايا غير المخصصة<select data-k="game.otherGifts"><option value="team">تُحسب لفريق المشاهد</option><option value="ignore">تجاهلها</option></select></label>
+      <label>نقاط لكل لايك ❤️ (لفريق المشاهد)<input type="number" min="0" step="0.1" data-k="game.pointsPerLike"></label>
+      <label>نقاط كتابة اسم الدولة 💬<input type="number" min="0" data-k="game.pointsPerComment"></label>
+      <label>جولة جديدة تلقائياً بعد الفوز (ثانية، 0 = يدوي)<input type="number" min="0" data-k="game.autoResetSec"></label>
+      <label class="chk"><input type="checkbox" data-k="game.showLegend"> إظهار أسماء الدول أسفل السباق</label>
+    </div>
+    <p class="hint">💡 المشاهد ينضم لفريق دولته عندما يكتب اسمها بالتعليقات أو يرسل هديتها. بعدها لايكاته وهداياه الأخرى تدفع نمر دولته.</p>
+  </section>
+
+  <!-- الأغاني -->
+  <section class="card">
+    <h2>🎵 الأغاني</h2>
+    <div class="grid">
+      <label>متى تشتغل الأغنية<select data-k="music.mode"><option value="boost">أغنية الدولة اللي تقدّمت</option><option value="leader">أغنية الدولة المتصدرة</option><option value="off">بدون أغاني</option></select></label>
+      <label>الصوت يطلع من<select data-k="music.output"><option value="overlay">واجهة اللعبة (OBS / البث)</option><option value="panel">لوحة التحكم هذه</option></select></label>
+      <label>مدة الأغنية بعد آخر تقدّم (ثانية)<input type="number" min="0" data-k="music.holdSec"></label>
+      <label>مستوى الصوت <input type="range" min="0" max="1" step="0.05" data-k="music.volume"></label>
+      <label class="chk"><input type="checkbox" data-k="music.winnerSong"> تشغيل أغنية الفائز</label>
+    </div>
+  </section>
+
+  <!-- الحيوان -->
+  <section class="card">
+    <h2>🐅 شكل النمر</h2>
+    <div class="grid">
+      <label>النوع<select data-k="animal.type"><option value="tiger">نمر مرسوم متحرك (جاهز)</option><option value="sprite">صورة نمر حقيقي (PNG / GIF / شريط إطارات)</option><option value="video">فيديو نمر حقيقي (MP4 / WebM)</option></select></label>
+      <label>ملف النمر الحقيقي<span class="row"><button class="file sm">📁 رفع ملف<input type="file" accept="image/*,video/*" id="animalFile"></button><span id="animalName" class="hint"></span></span></label>
+      <label>خلفية الفيديو<select data-k="animal.key"><option value="none">شفافة أصلاً (بدون إزالة)</option><option value="green">شاشة خضراء — إزالتها تلقائياً</option><option value="blue">شاشة زرقاء — إزالتها تلقائياً</option></select></label>
+      <label class="chk"><input type="checkbox" data-k="animal.mirror"> اقلب الاتجاه (إذا النمر بالملف بيركض لليسار)</label>
+      <label>بداية الأرجل بالصورة (لصورة مرفوعة) <input type="range" min="0.3" max="0.9" step="0.01" data-k="animal.legTop"></label>
+      <label>الحد بين الأرجل الخلفية والأمامية <input type="range" min="0.2" max="0.8" step="0.01" data-k="animal.legSplit"></label>
+      <label>قوة حركة الأرجل <input type="range" min="0" max="0.2" step="0.005" data-k="animal.legSwing"></label>
+      <label>&nbsp;<button class="sm" onclick="cfg.animal.type='sprite';cfg.animal.file='/tiger-photo.png';cfg.animal.mirror=true;cfg.animal.motion=1.3;cfg.animal.flagAlpha=0.95;save();bindFields()">🐅 رجوع للنمر الحقيقي الافتراضي</button></label>
+      <label>عدد الإطارات (لشريط إطارات PNG فقط)<input type="number" min="1" data-k="animal.frames"></label>
+      <label>سرعة الإطارات<input type="number" min="1" data-k="animal.fps"></label>
+      <label>وضوح العلم على الجسم <input type="range" min="0" max="1" step="0.02" data-k="animal.flagAlpha"></label>
+      <label class="chk"><input type="checkbox" data-k="animal.stripes"> خطوط النمر فوق العلم (للنمر المرسوم)</label>
+    </div>
+    <p class="hint">🎬 <b>لنمر حقيقي 100%:</b> نزّل فيديو مجاني لنمر يركض على شاشة خضراء (ابحث في Pixabay أو YouTube عن <code>tiger running green screen</code>)، ارفعه هون واختار "شاشة خضراء". أو استعمل صورة GIF لنمر يركض بخلفية شفافة. اللعبة بتشيل الخلفية وبتلوّن النمر بعلم كل دولة تلقائياً.</p>
+  </section>
+
+  <section class="card">
+    <h2>🧰 أدوات</h2>
+    <div class="row">
+      <button onclick="exportCfg()">⬇️ تصدير الإعدادات</button>
+      <button class="file">⬆️ استيراد إعدادات<input type="file" accept=".json" id="importFile"></button>
+      <button class="bad" onclick="factory()">♻️ استرجاع الإعدادات الافتراضية</button>
+    </div>
+    <p class="hint">رابط واجهة اللعبة للبث: <code id="ovUrl"></code> — أضفه في OBS كـ <b>Browser Source</b> بمقاس 1080×1920 وفعّل خيار <b>Control audio via OBS</b>. للخلفية الشفافة أضف <code>?bg=transparent</code> للرابط.</p>
+  </section>
+</div>
+
+<aside class="side">
+  <div class="card" style="margin:0">
+    <h2>👀 معاينة مباشرة <small><button class="sm" onclick="testAll()">🎲 تجربة عشوائية</button></small></h2>
+    <div class="preview" id="pv"><iframe src="/overlay?preview=1" id="pvf"></iframe></div>
+  </div>
+  <div class="card" style="margin:0">
+    <h2>📜 سجل الأحداث <small>
+      <label class="chk" style="font-size:12px"><input type="checkbox" id="fChat" checked>تعليقات</label>
+      <label class="chk" style="font-size:12px"><input type="checkbox" id="fMember">دخول</label></small></h2>
+    <div id="log"></div>
+  </div>
+</aside>
+</main>
+
+<div class="modal" id="giftModal">
+  <div class="box">
+    <div class="row"><h2 style="margin:0">🎁 اختر الهدية</h2><span class="sp" style="flex:1"></span><button onclick="closeGifts()">✖</button></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="giftSearch" placeholder="ابحث باسم الهدية…" style="max-width:300px"><span class="hint" id="giftHint"></span></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="giftManual" placeholder="أو اكتب اسم الهدية يدوياً (بالإنجليزي مثل Rose)" style="max-width:300px; direction:ltr"><button onclick="manualGift()">اعتماد</button></div>
+    <div class="gifts" id="giftGrid"></div>
+  </div>
+</div>
+
+<script src="defaults.js"></script>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script>
+let cfg = JSON.parse(JSON.stringify(window.DEFAULT_CONFIG));
+let state = { points: {} };
+let gifts = [];
+let status = {};
+let lastSave = 0;
+const music = new Music();
+
+/* --------------- أدوات --------------- */
+const $ = (s) => document.querySelector(s);
+const getK = (o, k) => k.split('.').reduce((a, p) => (a ? a[p] : undefined), o);
+const setK = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => (a[p] = a[p] || {}), o)[last] = v; };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+let saveT = null;
+let qT = null;
+function quickSave() { clearTimeout(qT); clearTimeout(saveT); qT = setTimeout(() => { lastSave = Date.now(); api('config', cfg); }, 120); }   // للصوت: تطبيق شبه فوري
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => { lastSave = Date.now(); await api('config', cfg); const s = $('#saved'); s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 1200); }, 450);
+}
+async function upload(file) {
+  const r = await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method: 'POST', body: file });
+  return r.json();
+}
+function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
+
+/* --------------- ربط الحقول العامة --------------- */
+function bindFields() {
+  document.querySelectorAll('[data-k]').forEach((el) => {
+    const k = el.dataset.k, v = getK(cfg, k);
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+    if (el._bound) return; el._bound = true;
+    el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      let val = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.type === 'number' || el.type === 'range') val = Number(val);
+      setK(cfg, k, val);
+      document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) { if (o.type === 'checkbox') o.checked = !!val; else o.value = val; } });
+      if (k === 'music.volume') { music.setVolume(cfg.music.muted ? 0 : val); quickSave(); return; }
+      save();
+    });
+  });
+  $('#username').value = cfg.username || '';
+  $('#animalName').textContent = cfg.animal.file ? '✓ ' + cfg.animal.file.split('/').pop() : '';
+}
+
+/* --------------- الدول --------------- */
+function flagOptions(cur) {
+  return Object.entries(Flags.list).map(([k, f]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${I18N.flagName(k)}</option>`).join('');
+}
+function renderCountries() {
+  const box = $('#countries'); box.innerHTML = '';
+  cfg.countries.forEach((c, i) => {
+    const el = document.createElement('div'); el.className = 'country';
+    const ft = c.flag?.type || 'builtin';
+    el.innerHTML = `
+      <div class="fl"><canvas class="flag" width="240" height="160"></canvas><div class="pts" data-pts="${c.id}">${fmtNum(state.points[c.id])}</div></div>
+      <div class="fields">
+        <label>اسم الدولة<input type="text" data-f="name" value="${esc(I18N.countryLabel(c))}"></label>
+        <label>كلمات التعليق (افصل بفاصلة)<input type="text" data-f="keywords" value="${esc((c.keywords || []).join(', '))}"><small class="hint">🌐 بيتعرّف على اسم الدولة بأي لغة تلقائياً</small></label>
+        <label>العلم<select data-f="flagType">
+          <option value="builtin" ${ft === 'builtin' ? 'selected' : ''}>علم جاهز</option>
+          <option value="iso" ${ft === 'iso' ? 'selected' : ''}>رمز دولة (مثل sa, eg, de)</option>
+          <option value="upload" ${ft === 'upload' ? 'selected' : ''}>صورة علم من جهازي</option></select></label>
+        <label class="fv">${ft === 'builtin' ? `اختر العلم<select data-f="flagBuiltin">${flagOptions(c.flag.value)}</select>`
+          : ft === 'iso' ? `رمز الدولة (حرفين)<input type="text" data-f="flagIso" maxlength="6" style="direction:ltr" value="${esc(c.flag.value)}">`
+          : `صورة العلم<span class="row"><button class="file sm">📁 رفع<input type="file" accept="image/*" data-f="flagFile"></button></span>`}</label>
+        <label>الهدية المخصصة<button class="giftbtn" data-f="gift">${c.gift?.image ? `<img src="${esc(c.gift.image)}">` : '🎁'} <span>${esc(c.gift?.name || 'اختر هدية')}</span></button></label>
+        <label>أغنية الدولة<span class="row"><button class="file sm">🎵 رفع أغنية<input type="file" accept="audio/*" data-f="song"></button>
+          ${c.song ? `<button class="sm" data-f="play">▶</button><button class="sm" data-f="stop">■</button>` : ''}<span class="hint">${c.song ? '✓ ' + esc(c.songName || 'أغنية') : 'لا توجد'}</span></span></label>
+        <div class="tools">
+          <button class="sm" data-add="10">+10</button><button class="sm" data-add="100">+100</button><button class="sm" data-add="500">+500</button><button class="sm" data-add="-100">-100</button>
+          <span style="flex:1"></span>
+          <button class="sm" data-f="up" ${i === 0 ? 'disabled' : ''}>⬆</button><button class="sm" data-f="down" ${i === cfg.countries.length - 1 ? 'disabled' : ''}>⬇</button>
+          <button class="sm bad" data-f="del">🗑 حذف</button>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas.flag');
+    const drawFlag = () => { const g = cv.getContext('2d'); g.clearRect(0, 0, 240, 160); g.drawImage(Flags.get(c.flag, 240, 160), 0, 0, 240, 160); };
+    drawFlag(); setTimeout(drawFlag, 800); setTimeout(drawFlag, 2500);
+
+    el.querySelector('[data-f=name]').oninput = (e) => { c.name = e.target.value; save(); };
+    el.querySelector('[data-f=keywords]').oninput = (e) => { c.keywords = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean); save(); };
+    el.querySelector('[data-f=flagType]').onchange = (e) => {
+      const t = e.target.value;
+      c.flag = t === 'builtin' ? { type: 'builtin', value: 'kurdistan' } : t === 'iso' ? { type: 'iso', value: '' } : { type: 'upload', value: c.flag.type === 'upload' ? c.flag.value : '' };
+      save(); renderCountries();
+    };
+    const fb = el.querySelector('[data-f=flagBuiltin]'); if (fb) fb.onchange = (e) => { c.flag = { type: 'builtin', value: e.target.value }; drawFlag(); save(); };
+    const fi = el.querySelector('[data-f=flagIso]'); if (fi) fi.onchange = (e) => { c.flag = { type: 'iso', value: e.target.value.trim().toLowerCase() }; drawFlag(); setTimeout(drawFlag, 1200); save(); };
+    const ff = el.querySelector('[data-f=flagFile]'); if (ff) ff.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); c.flag = { type: 'upload', value: r.url }; save(); renderCountries(); };
+    el.querySelector('[data-f=gift]').onclick = () => openGifts(c);
+    el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
+    const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { music.unlock(); music.play(c.song, 0, true); };
+    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => music.stop();
+    el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test', gift: c.gift?.name, giftImage: c.gift?.image })));
+    el.querySelector('[data-f=up]').onclick = () => { [cfg.countries[i - 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i - 1]]; save(); renderCountries(); };
+    el.querySelector('[data-f=down]').onclick = () => { [cfg.countries[i + 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i + 1]]; save(); renderCountries(); };
+    el.querySelector('[data-f=del]').onclick = () => { if (confirm(I18N.t('حذف {name}؟', { name: I18N.countryLabel(c) }))) { cfg.countries.splice(i, 1); save(); renderCountries(); } };
+    I18N.translateDOM(el);
+    box.append(el);
+  });
+}
+$('#btnSave').onclick = async () => {
+  clearTimeout(saveT); lastSave = Date.now();
+  const r = await api('config', cfg).catch(() => null);
+  const el = $('#saved'); el.textContent = r && r.ok ? I18N.t('✓ تم حفظ كل الإعدادات') : I18N.t('⚠️ فشل الحفظ — تأكد إن البرنامج شغال');
+  el.style.color = r && r.ok ? '' : 'var(--bad)'; el.classList.add('on'); setTimeout(() => { el.classList.remove('on'); el.textContent = I18N.t('✓ تم الحفظ'); el.style.color = ''; }, 2500);
+};
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#btnSave').click(); } });
+setInterval(() => document.querySelectorAll('[data-v]').forEach((b) => { const v = Number(getK(cfg, b.dataset.v)); b.textContent = isNaN(v) ? '' : Math.round(v * 100) + '%'; }), 250);
+$('#btnAdd').onclick = () => {
+  cfg.countries.push({ id: 'c' + Date.now().toString(36), name: I18N.t('دولة جديدة'), keywords: [], flag: { type: 'builtin', value: 'egypt' }, gift: { id: null, name: '', image: '' }, song: '' });
+  save(); renderCountries();
+};
+$('#btnReset').onclick = () => api('reset');
+
+/* --------------- الهدايا --------------- */
+let giftTarget = null;
+function openGifts(c) { giftTarget = c; $('#giftModal').classList.add('show'); $('#giftManual').value = c.gift?.name || ''; renderGifts(); $('#giftSearch').focus(); }
+function closeGifts() { $('#giftModal').classList.remove('show'); }
+function renderGifts() {
+  const q = $('#giftSearch').value.trim().toLowerCase();
+  const list = gifts.filter((g) => !q || g.name.toLowerCase().includes(q));
+  $('#giftHint').textContent = gifts.length ? I18N.t('{n} هدية', { n: list.length }) : I18N.t('القائمة فارغة — اتصل بلايف مرة وحدة لتحميل هدايا تيك توك، أو اكتب الاسم يدوياً');
+  $('#giftGrid').innerHTML = list.slice(0, 400).map((g, i) => `<div class="gift" data-i="${gifts.indexOf(g)}"><img src="${esc(g.image)}" loading="lazy"><b>${esc(g.name)}</b><span class="d">💎 ${g.diamonds}</span></div>`).join('');
+  $('#giftGrid').querySelectorAll('.gift').forEach((el) => (el.onclick = () => { const g = gifts[el.dataset.i]; giftTarget.gift = { id: g.id, name: g.name, image: g.image }; save(); closeGifts(); renderCountries(); }));
+}
+function manualGift() { const n = $('#giftManual').value.trim(); if (!n) return; const m = gifts.find((g) => g.name.toLowerCase() === n.toLowerCase()); giftTarget.gift = m ? { id: m.id, name: m.name, image: m.image } : { id: null, name: n, image: '' }; save(); closeGifts(); renderCountries(); }
+$('#giftSearch').oninput = renderGifts;
+$('#giftModal').onclick = (e) => { if (e.target.id === 'giftModal') closeGifts(); };
+
+/* --------------- الحيوان --------------- */
+$('#animalFile').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = await upload(f); cfg.animal.file = r.url;
+  cfg.animal.type = f.type.startsWith('video') ? 'video' : 'sprite';
+  save(); bindFields();
+};
+
+/* --------------- الاتصال --------------- */
+$('#btnConnect').onclick = () => { const u = $('#username').value.trim().replace(/^@/, ''); cfg.username = u; api('connect', { username: u }); };
+$('#btnDisconnect').onclick = () => api('disconnect');
+$('#username').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnConnect').click(); });
+function showStatus(s) {
+  status = s;
+  for (const id of ['hdot', 'sdot']) $('#' + id).className = 'dot ' + s.state;
+  $('#hstatus').textContent = I18N.t({ connected: '🔴 LIVE متصل', connecting: 'جاري الاتصال…', reconnecting: 'إعادة الاتصال…', error: 'خطأ بالاتصال', ended: 'انتهى البث', disconnected: 'غير متصل' }[s.state] || s.state);
+  $('#smsg').textContent = I18N.t(s.message || '', s.vars || {}) + (s.retryIn ? I18N.t(' (إعادة المحاولة بعد {s} ث)', { s: s.retryIn }) : '');
+  $('#stViewers').textContent = fmtNum(s.viewers); $('#stLikes').textContent = fmtNum(s.likes);
+  $('#stGifts').textContent = fmtNum(s.gifts); $('#stComments').textContent = fmtNum(s.comments);
+  $('#stRoom').textContent = s.roomId || '—';
+  $('#libWarn').style.display = s.library === false ? 'block' : 'none';
+}
+setInterval(() => {
+  if (status.state === 'connected' && status.since) { const t = Math.floor((Date.now() - status.since) / 1000); $('#stUptime').textContent = `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; }
+  else $('#stUptime').textContent = '—';
+}, 1000);
+
+/* --------------- السجل --------------- */
+function addLog(e) {
+  if (e.kind === 'chat' && !$('#fChat').checked) return;
+  if (e.kind === 'member' && !$('#fMember').checked) return;
+  const box = $('#log'); const d = document.createElement('div');
+  const v = { ...(e.vars || {}) }; const byId = (id) => cfg.countries.find((x) => x.id === id);
+  if (v.cid && byId(v.cid)) v.name = I18N.countryLabel(byId(v.cid)); if (v.tid && byId(v.tid)) v.team = I18N.countryLabel(byId(v.tid));
+  d.innerHTML = `<time>${new Date(e.t).toLocaleTimeString('en-GB')}</time>${e.icon} ${esc(I18N.t(e.text, v))}`;
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  box.append(d); while (box.children.length > 300) box.firstChild.remove();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+/* --------------- المعاينة --------------- */
+function fitPreview() { const w = $('#pv').clientWidth; $('#pvf').style.transform = `scale(${w / 1080})`; }
+addEventListener('resize', fitPreview); setTimeout(fitPreview, 50);
+function testAll() {
+  let n = 0; const t = setInterval(() => { const c = cfg.countries[Math.floor(Math.random() * cfg.countries.length)]; if (c) api('points', { id: c.id, delta: [10, 20, 50, 100][Math.floor(Math.random() * 4)], user: I18N.t('تجربة'), kind: 'test', gift: c.gift?.name, giftImage: c.gift?.image }); if (++n > 12) clearInterval(t); }, 300);
+}
+
+/* --------------- أدوات --------------- */
+function copyUrl() { navigator.clipboard.writeText(location.origin + '/overlay'); alert(I18N.t('تم نسخ رابط الواجهة:\n') + location.origin + '/overlay'); }
+function exportCfg() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' })); a.download = 'tiger-race-config.json'; a.click(); }
+$('#importFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { cfg = JSON.parse(await f.text()); await api('config', cfg); bindFields(); renderCountries(); } catch (_) { alert(I18N.t('ملف غير صالح')); } };
+async function factory() { if (confirm(I18N.t('رجوع كل الإعدادات للوضع الافتراضي؟'))) { await api('factory-reset'); } }
+$('#ovUrl').textContent = location.origin + '/overlay';
+
+/* --------------- الصوت من اللوحة --------------- */
+const panelSound = () => cfg.music.output === 'panel' && cfg.music.mode !== 'off';
+const songOf = (id) => cfg.countries.find((c) => c.id === id)?.song;
+document.addEventListener('click', () => music.unlock(), { once: true });
+let lastLeader = null;
+
+/* --------------- مفتاح الصوت --------------- */
+function updateMute() { const m = !!cfg.music.muted; $('#btnMute').textContent = m ? '🔇' : '🔊'; $('.vol').classList.toggle('muted', m); }
+$('#btnMute').onclick = () => { cfg.music.muted = !cfg.music.muted; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); updateMute(); quickSave(); };
+
+/* --------------- اللغة --------------- */
+let allLogs = [];
+function applyLang() {
+  const lg = I18N.setLang(cfg.language || 'ar');
+  document.documentElement.lang = lg; document.documentElement.dir = I18N.LANGS[lg].dir;
+  document.title = I18N.t('🐯 لوحة تحكم سباق النمور');
+  $('#langs').innerHTML = Object.entries(I18N.LANGS).map(([k, v]) => `<button data-l="${k}" class="${k === lg ? 'on' : ''}">${v.name}</button>`).join('');
+  $('#langs').querySelectorAll('button').forEach((b) => (b.onclick = () => { cfg.language = b.dataset.l; applyLang(); save(); }));
+  I18N.translateDOM(document.body);
+  renderCountries();
+  if (status && status.state) showStatus(status);
+  $('#log').innerHTML = ''; allLogs.forEach(addLog);
+  if ($('#giftModal').classList.contains('show')) renderGifts();
+}
+/* --------------- الأحداث من السيرفر --------------- */
+connectEvents({
+  config: (c) => { if (Date.now() - lastSave < 1500 && document.activeElement && document.activeElement.tagName !== 'BODY') return; cfg = c; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); bindFields(); updateMute(); if (I18N.getLang() !== (cfg.language || 'ar')) applyLang(); else renderCountries(); },
+  state: (s) => {
+    state = s;
+    document.querySelectorAll('[data-pts]').forEach((el) => (el.textContent = fmtNum(s.points[el.dataset.pts])));
+    if (panelSound() && cfg.music.mode === 'leader') {
+      const L = [...cfg.countries].sort((a, b) => (s.points[b.id] || 0) - (s.points[a.id] || 0))[0];
+      if (L && (s.points[L.id] || 0) > 0 && L.id !== lastLeader && !s.winner) music.play(songOf(L.id), 0);
+      lastLeader = L ? L.id : null;
+    }
+  },
+  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost' && b.kind !== 'like') music.play(songOf(b.country), Number(cfg.music.holdSec) || 12); },
+  win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
+  reset: () => { if (panelSound()) music.stop(); },
+  status: showStatus,
+  gifts: (g) => { gifts = g || []; if ($('#giftModal').classList.contains('show')) renderGifts(); },
+  log: (e) => { allLogs.push(e); if (allLogs.length > 300) allLogs.shift(); addLog(e); },
+  logs: (arr) => { allLogs = arr.slice(); $('#log').innerHTML = ''; arr.forEach(addLog); },
+  error: () => { $('#hstatus').textContent = I18N.t('⚠️ السيرفر متوقف'); $('#hdot').className = 'dot error'; }
+}, true);
+bindFields(); updateMute(); applyLang();
+</script>
+</body>
+</html>
