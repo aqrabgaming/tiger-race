@@ -328,7 +328,7 @@ function renderCountries() {
     const ff = el.querySelector('[data-f=flagFile]'); if (ff) ff.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.flag = { type: 'upload', value: r.url }; save(); renderCountries(); };
     el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
     const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { music.unlock(); music.play(c.song, 0, true); };
-    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { music.stop(); api('stop-music'); };
+    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { music.stop(); };
     el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test' })));
     el.querySelector('[data-f=up]').onclick = () => { [cfg.countries[i - 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i - 1]]; save(); renderCountries(); };
     el.querySelector('[data-f=down]').onclick = () => { [cfg.countries[i + 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i + 1]]; save(); renderCountries(); };
@@ -459,7 +459,13 @@ connectEvents({
       lastLeader = L ? L.id : null;
     }
   },
-  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0, false, 6); },
+  boost: (b) => {
+    if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0, false, 6);
+    if (panelSound() && cfg.music.mode === 'leader' && !state.winner) setTimeout(() => {
+      const L = [...cfg.countries].sort((a, c) => (state.points[c.id] || 0) - (state.points[a.id] || 0))[0];
+      if (L && (state.points[L.id] || 0) > 0 && songOf(L.id) && !music.isPlaying(songOf(L.id))) music.play(songOf(L.id), 0);
+    }, 150);
+  },
   win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
   reset: () => { if (panelSound()) music.stop(); },
   stopmusic: () => music.stop(),

@@ -186,6 +186,10 @@ function onBoost(b) {
   lane.boost = Math.min(1.5, lane.boost + (b.kind === 'like' ? 0.15 : 0.8));
   if (b.kind !== 'like' || b.amount >= 5) lane.floats.push({ t: 0, text: '+' + b.amount, big: b.kind === 'gift' });
   if (soundOn() && config.music.mode === 'boost' && song(b.country)) music.play(song(b.country), Number(config.music.holdSec) || 0, false, 6);   // ما بتتبدل الأغنية قبل 6 ثواني   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
+  // وضع المتصدر: أي تقدّم بيرجّع أغنية المتصدر إذا كانت واقفة (بعد زر الإيقاف أو تجربة أغنية)
+  if (soundOn() && config.music.mode === 'leader' && !state.winner) setTimeout(() => {
+    const L = leader(); if (L && song(L.id) && !music.isPlaying(song(L.id))) { musicStopped = false; music.play(song(L.id), 0); }
+  }, 150);
   if (b.kind === 'gift' || b.kind === 'test') toast(b);
 }
 function onJoin(j) {
