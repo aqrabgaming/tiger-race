@@ -120,10 +120,13 @@ function setStatus(st, message, extra = {}, vars = {}) {
   console.log(`[${st}] ${I18N.t(message, vars, 'en')}`);
 }
 
-function userOf(d) {
-  const u = d.user || d;
-  const pic = u.profilePictureUrl || u.profilePicture?.url?.[0] || u.profilePicture?.urls?.[0] || u.profilePicture?.urlList?.[0] || '';
-  return { id: u.uniqueId || u.userId || String(u.id || ''), name: u.nickname || u.uniqueId || 'مشاهد', avatar: pic };
+function userOf(d) {   // يدعم شكل بيانات المكتبة الجديد (displayId/idStr/avatarThumb) والقديم (uniqueId/profilePictureUrl)
+  const u = d.user || d || {};
+  const urlOf = (o) => (o && (o.urlList?.[0] || o.url?.[0] || o.urls?.[0] || o.url_list?.[0])) || '';
+  const pic = u.profilePictureUrl || urlOf(u.avatarThumb) || urlOf(u.avatarMedium) || urlOf(u.avatarLarge) || urlOf(u.profilePicture) || '';
+  const handle = u.uniqueId || u.displayId || u.username || '';
+  const id = String(handle || u.idStr || u.userId || u.secUid || u.id || '');
+  return { id: id || ('anon-' + (u.nickname || '')), name: u.nickname || handle || 'مشاهد', avatar: pic };
 }
 function giftOf(d) {
   const gd = d.giftDetails || d.gift || {};
@@ -136,7 +139,7 @@ function giftOf(d) {
     repeatCount: Number(d.repeatCount ?? 1) || 1,
     repeatEnd: Boolean(d.repeatEnd),
     groupId: d.groupId || d.comboId || '',
-    image: d.giftPictureUrl || gd.giftImage?.giftPictureUrl || gd.image?.url_list?.[0] || gd.icon?.url?.[0] || ex.image?.url_list?.[0] || ''
+    image: d.giftPictureUrl || gd.giftImage?.url?.[0] || gd.giftImage?.urlList?.[0] || gd.giftImage?.giftPictureUrl || gd.image?.url_list?.[0] || gd.image?.urlList?.[0] || gd.icon?.url?.[0] || ex.image?.url_list?.[0] || ''
   };
 }
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
@@ -195,10 +198,12 @@ function wire(c) {
     if (d.totalLikeCount) status.likes = Number(d.totalLikeCount); else status.likes += n;
     const team = teams.get(u.id);
     if (team && config.game.pointsPerLike > 0) addPoints(team, Math.round(n * Number(config.game.pointsPerLike)), { user: u.name, kind: 'like' });
+    if (team) log('❤️', '{user} ❤️×{n} ← {team}', { user: u.name, n, tid: team, team: country(team)?.name || team }, { kind: 'like' });
+    else log('❤️', '{user} ❤️×{n} (بدون فريق — لازم يكتب اسم دولته)', { user: u.name, n }, { kind: 'like' });
     scheduleStatus();
   });
 
-  c.on('roomUser', (d) => { status.viewers = Number(d.viewerCount || 0); scheduleStatus(); });
+  c.on('roomUser', (d) => { status.viewers = Number(d.viewerCount ?? d.total ?? d.totalUser ?? 0); scheduleStatus(); });
   c.on('member', (d) => log('👋', '{user} دخل البث', { user: userOf(d).name }, { kind: 'member' }));
   c.on('streamEnd', () => { setStatus('ended', 'انتهى البث المباشر'); scheduleReconnect(); });
   c.on('disconnected', () => {
@@ -387,6 +392,7 @@ const server = http.createServer(async (req, res) => {
         case '/api/connect': connectTikTok(body.username); return json(res, 200, { ok: true });
         case '/api/disconnect': await disconnectTikTok(false); return json(res, 200, { ok: true });
         case '/api/reset': resetGame(); return json(res, 200, { ok: true });
+        case '/api/stop-music': broadcast('stopmusic', {}); return json(res, 200, { ok: true });
         case '/api/points':
           if (state.winner && body.force) { state.winner = null; }
           addPoints(body.id, Number(body.delta) || 0, { user: body.user || 'اختبار', kind: body.kind || 'test', gift: body.gift, giftImage: body.giftImage, count: body.count });

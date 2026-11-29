@@ -91,7 +91,7 @@
   <span class="pill"><span class="dot" id="hdot"></span><span id="hstatus">غير متصل</span></span>
   <button class="pri" id="btnSave">💾 حفظ الإعدادات</button>
   <span class="saved" id="saved">✓ تم الحفظ</span>
-  <span class="vol" title="🔊 صوت الأغاني"><button id="btnMute" class="sm">🔊</button><input type="range" min="0" max="1" step="0.01" data-k="music.volume"><b data-v="music.volume"></b></span>
+  <span class="vol" title="🔊 صوت الأغاني"><button id="btnStopMusic" class="sm" title="⏹️ إيقاف الأغاني">⏹️</button><button id="btnMute" class="sm">🔊</button><input type="range" min="0" max="1" step="0.01" data-k="music.volume"><b data-v="music.volume"></b></span>
   <span class="sp"></span>
   <span class="langs" id="langs" title="🌐 اللغة"></span>
   <button onclick="window.open('/overlay','overlay','width=540,height=960')">🖥️ فتح واجهة اللعبة</button>
@@ -219,7 +219,8 @@
   <div class="card" style="margin:0">
     <h2>📜 سجل الأحداث <small>
       <label class="chk" style="font-size:12px"><input type="checkbox" id="fChat" checked>تعليقات</label>
-      <label class="chk" style="font-size:12px"><input type="checkbox" id="fMember">دخول</label></small></h2>
+      <label class="chk" style="font-size:12px"><input type="checkbox" id="fMember">دخول</label>
+      <label class="chk" style="font-size:12px"><input type="checkbox" id="fLike" checked>لايكات</label></small></h2>
     <div id="log"></div>
   </div>
 </aside>
@@ -305,7 +306,7 @@ function renderCountries() {
           : `صورة العلم<span class="row"><button class="file sm">📁 رفع<input type="file" accept="image/*" data-f="flagFile"></button></span>`}</label>
         <label>الهدية المخصصة<button class="giftbtn" data-f="gift">${c.gift?.image ? `<img src="${esc(c.gift.image)}">` : '🎁'} <span>${esc(c.gift?.name || 'اختر هدية')}</span></button></label>
         <label>أغنية الدولة<span class="row"><button class="file sm">🎵 رفع أغنية<input type="file" accept="audio/*" data-f="song"></button>
-          ${c.song ? `<button class="sm" data-f="play">▶</button><button class="sm" data-f="stop">■</button>` : ''}<span class="hint">${c.song ? '✓ ' + esc(c.songName || 'أغنية') : 'لا توجد'}</span></span></label>
+          ${c.song ? `<button class="sm" data-f="play">▶</button><button class="sm" data-f="stop">■</button>` : ''}<span class="hint" style="${c.song ? '' : 'color:var(--bad);font-weight:700'}">${c.song ? '✓ ' + esc(c.songName || 'أغنية') : '⚠️ <b>لا توجد</b>'}</span></span></label>
         <div class="tools">
           <button class="sm" data-add="10">+10</button><button class="sm" data-add="100">+100</button><button class="sm" data-add="500">+500</button><button class="sm" data-add="-100">-100</button>
           <span style="flex:1"></span>
@@ -330,7 +331,7 @@ function renderCountries() {
     el.querySelector('[data-f=gift]').onclick = () => openGifts(c);
     el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
     const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { music.unlock(); music.play(c.song, 0, true); };
-    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => music.stop();
+    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { music.stop(); api('stop-music'); };
     el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test', gift: c.gift?.name, giftImage: c.gift?.image })));
     el.querySelector('[data-f=up]').onclick = () => { [cfg.countries[i - 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i - 1]]; save(); renderCountries(); };
     el.querySelector('[data-f=down]').onclick = () => { [cfg.countries[i + 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i + 1]]; save(); renderCountries(); };
@@ -400,6 +401,7 @@ setInterval(() => {
 function addLog(e) {
   if (e.kind === 'chat' && !$('#fChat').checked) return;
   if (e.kind === 'member' && !$('#fMember').checked) return;
+  if (e.kind === 'like' && !$('#fLike').checked) return;
   const box = $('#log'); const d = document.createElement('div');
   const v = { ...(e.vars || {}) }; const byId = (id) => cfg.countries.find((x) => x.id === id);
   if (v.cid && byId(v.cid)) v.name = I18N.countryLabel(byId(v.cid)); if (v.tid && byId(v.tid)) v.team = I18N.countryLabel(byId(v.tid));
@@ -431,6 +433,7 @@ let lastLeader = null;
 
 /* --------------- مفتاح الصوت --------------- */
 function updateMute() { const m = !!cfg.music.muted; $('#btnMute').textContent = m ? '🔇' : '🔊'; $('.vol').classList.toggle('muted', m); }
+$('#btnStopMusic').onclick = () => { music.stop(); api('stop-music'); };   // بيوقف الأغنية باللوحة وبنافذة اللعبة
 $('#btnMute').onclick = () => { cfg.music.muted = !cfg.music.muted; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); updateMute(); quickSave(); };
 
 /* --------------- اللغة --------------- */
@@ -459,9 +462,10 @@ connectEvents({
       lastLeader = L ? L.id : null;
     }
   },
-  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost' && b.kind !== 'like') music.play(songOf(b.country), Number(cfg.music.holdSec) || 12); },
+  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 12); },
   win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
   reset: () => { if (panelSound()) music.stop(); },
+  stopmusic: () => music.stop(),
   status: showStatus,
   gifts: (g) => { gifts = g || []; if ($('#giftModal').classList.contains('show')) renderGifts(); },
   log: (e) => { allLogs.push(e); if (allLogs.length > 300) allLogs.shift(); addLog(e); },

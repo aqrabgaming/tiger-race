@@ -181,7 +181,7 @@ class Music {
 /* ============================ الاتصال بالسيرفر ============================ */
 function connectEvents(handlers, isPanel) {
   const es = new EventSource('/events' + (isPanel ? '?panel=1' : ''));
-  ['config', 'state', 'status', 'boost', 'win', 'reset', 'join', 'log', 'logs', 'gifts', 'ping'].forEach((t) =>
+  ['config', 'state', 'status', 'boost', 'win', 'reset', 'join', 'log', 'logs', 'gifts', 'ping', 'stopmusic'].forEach((t) =>
     es.addEventListener(t, (e) => handlers[t] && handlers[t](JSON.parse(e.data))));
   es.onopen = () => handlers.open && handlers.open();
   es.onerror = () => handlers.error && handlers.error();
