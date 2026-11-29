@@ -111,6 +111,7 @@
     </div>
     <div class="status-box">
       <div class="msg"><span class="dot" id="sdot"></span><span id="smsg">غير متصل</span></div>
+      <div id="smusic" style="margin-top:6px;font-weight:700"></div>
       <div id="sdetail" style="direction:ltr;text-align:left;color:var(--mut);font-size:12px;margin-top:6px;word-break:break-word"></div>
       <div class="stats">
         <div class="stat"><b id="stViewers">0</b><span>مشاهد الآن</span></div>
@@ -243,7 +244,8 @@ let state = { points: {} };
 let gifts = [];
 let status = {};
 let lastSave = 0;
-const music = new Music();
+const music = new Music();      // أغاني اللعبة لما الصوت من اللوحة
+const testMusic = new Music();  // تجربة أغنية دولة
 
 /* --------------- أدوات --------------- */
 const $ = (s) => document.querySelector(s);
@@ -274,7 +276,7 @@ function bindFields() {
       if (el.type === 'number' || el.type === 'range') val = Number(val);
       setK(cfg, k, val);
       document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) { if (o.type === 'checkbox') o.checked = !!val; else o.value = val; } });
-      if (k === 'music.volume') { music.setVolume(cfg.music.muted ? 0 : val); quickSave(); return; }
+      if (k === 'music.volume') { music.setVolume(cfg.music.muted ? 0 : val); testMusic.setVolume(cfg.music.muted ? 0 : val); quickSave(); return; }
       save();
     });
   });
@@ -327,8 +329,8 @@ function renderCountries() {
     const fi = el.querySelector('[data-f=flagIso]'); if (fi) fi.onchange = (e) => { c.flag = { type: 'iso', value: e.target.value.trim().toLowerCase() }; drawFlag(); setTimeout(drawFlag, 1200); save(); };
     const ff = el.querySelector('[data-f=flagFile]'); if (ff) ff.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.flag = { type: 'upload', value: r.url }; save(); renderCountries(); };
     el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
-    const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { music.unlock(); music.play(c.song, 0, true); };
-    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { music.stop(); };
+    const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { testMusic.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); testMusic.unlock(); testMusic.play(c.song, 0, true); };
+    const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { testMusic.stop(); };
     el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test' })));
     el.querySelector('[data-f=up]').onclick = () => { [cfg.countries[i - 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i - 1]]; save(); renderCountries(); };
     el.querySelector('[data-f=down]').onclick = () => { [cfg.countries[i + 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i + 1]]; save(); renderCountries(); };
@@ -426,12 +428,24 @@ $('#ovUrl').textContent = location.origin + '/overlay';
 const panelSound = () => cfg.music.output === 'panel' && cfg.music.mode !== 'off';
 const songOf = (id) => cfg.countries.find((c) => c.id === id)?.song;
 document.addEventListener('click', () => music.unlock(), { once: true });
-let lastLeader = null;
+const director = new MusicDirector(music, () => ({ config: cfg, state, enabled: panelSound() }));
+let musicState = null;
+const MUSIC_REASON = { playing: '✅ شغالة: أغنية {c}', starting: '⏳ عم تبلّش أغنية {c}', off: '🔕 الأغاني مطفية (من إعدادات الأغاني)', paused: '⏹️ موقفة بزر الإيقاف — بترجع مع أول تقدّم', nosongs: '⚠️ ما في أغاني مرفوعة — ارفع أغنية لكل دولة', waiting: '⏳ بانتظار أول نقاط — الأغنية بتشتغل مع أول تقدّم', nosongpts: '⚠️ الدول اللي عندها نقاط ما إلها أغنية', winner: '🏆 الفائز ما إله أغنية', blocked: '🚫 الصوت ممنوع — اضغط مرة على نافذة اللعبة', badfile: '❌ ملف أغنية {c} تالف — ارفع mp3 تاني', mute: '🔇 الصوت 0% أو مكتوم — ارفعه من شريط الصوت' };
+function showMusic() {
+  const el = $('#smusic'); if (!el) return;
+  const local = panelSound(), m = local ? director.report() : musicState;
+  if (cfg.music.mode === 'off') { el.textContent = '🎵 ' + I18N.t(MUSIC_REASON.off); return; }
+  if (!local && (!m || Date.now() - (m.t || 0) > 7000)) { el.textContent = '🎵 ' + I18N.t('⚠️ نافذة اللعبة مو مفتوحة — الأغاني بتشتغل منها'); el.style.color = 'var(--bad)'; return; }
+  const c = cfg.countries.find((x) => x.id === m.country);
+  el.textContent = '🎵 ' + I18N.t(MUSIC_REASON[m.reason] || m.reason || '', { c: c ? I18N.countryLabel(c) : '' });
+  el.style.color = m.reason === 'playing' ? 'var(--ok, #3ddc84)' : /^(blocked|badfile|nosongs|mute|nosongpts)$/.test(m.reason) ? 'var(--bad)' : '';
+}
+setInterval(showMusic, 1000);
 
 /* --------------- مفتاح الصوت --------------- */
 function updateMute() { const m = !!cfg.music.muted; $('#btnMute').textContent = m ? '🔇' : '🔊'; $('.vol').classList.toggle('muted', m); }
-$('#btnStopMusic').onclick = () => { music.stop(); api('stop-music'); };   // بيوقف الأغنية باللوحة وبنافذة اللعبة
-$('#btnMute').onclick = () => { cfg.music.muted = !cfg.music.muted; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); updateMute(); quickSave(); };
+$('#btnStopMusic').onclick = () => { testMusic.stop(); director.stopNow(); api('stop-music'); };   // بيوقف الأغنية باللوحة وبنافذة اللعبة
+$('#btnMute').onclick = () => { cfg.music.muted = !cfg.music.muted; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); testMusic.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); updateMute(); quickSave(); };
 
 /* --------------- اللغة --------------- */
 let allLogs = [];
@@ -449,26 +463,15 @@ function applyLang() {
 }
 /* --------------- الأحداث من السيرفر --------------- */
 connectEvents({
-  config: (c) => { if (Date.now() - lastSave < 1500 && document.activeElement && document.activeElement.tagName !== 'BODY') return; cfg = c; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); bindFields(); updateMute(); if (I18N.getLang() !== (cfg.language || 'ar')) applyLang(); else renderCountries(); },
+  config: (c) => { if (Date.now() - lastSave < 1500 && document.activeElement && document.activeElement.tagName !== 'BODY') return; cfg = c; music.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); testMusic.setVolume(cfg.music.muted ? 0 : Number(cfg.music.volume)); bindFields(); updateMute(); if (I18N.getLang() !== (cfg.language || 'ar')) applyLang(); else renderCountries(); },
   state: (s) => {
     state = s;
     document.querySelectorAll('[data-pts]').forEach((el) => (el.textContent = fmtNum(s.points[el.dataset.pts])));
-    if (panelSound() && cfg.music.mode === 'leader') {
-      const L = [...cfg.countries].sort((a, b) => (s.points[b.id] || 0) - (s.points[a.id] || 0))[0];
-      if (L && (s.points[L.id] || 0) > 0 && L.id !== lastLeader && !s.winner) { if (songOf(L.id)) music.play(songOf(L.id), 0); else music.stop(); }
-      lastLeader = L ? L.id : null;
-    }
   },
-  boost: (b) => {
-    if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0, false, 6);
-    if (panelSound() && cfg.music.mode === 'leader' && !state.winner) setTimeout(() => {
-      const L = [...cfg.countries].sort((a, c) => (state.points[c.id] || 0) - (state.points[a.id] || 0))[0];
-      if (L && (state.points[L.id] || 0) > 0 && songOf(L.id) && !music.isPlaying(songOf(L.id))) music.play(songOf(L.id), 0);
-    }, 150);
-  },
-  win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
-  reset: () => { if (panelSound()) music.stop(); },
-  stopmusic: () => music.stop(),
+  boost: (b) => director.boost(b.country),
+  reset: () => director.reset(),
+  stopmusic: () => { director.stopNow(); testMusic.stop(); },
+  musicstate: (m) => { musicState = m; },
   status: showStatus,
   gifts: (g) => { gifts = g || []; if ($('#giftModal').classList.contains('show')) renderGifts(); },
   log: (e) => { allLogs.push(e); if (allLogs.length > 300) allLogs.shift(); addLog(e); },

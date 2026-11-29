@@ -95,6 +95,7 @@ function resetGame() {
 
 /* ------------------------------ البث اللحظي (SSE) ------------------------------ */
 const clients = new Set();
+let musicState = null;   // حالة الأغاني من نافذة اللعبة (لحتى اللوحة تعرض ليش الأغنية مو شغالة)
 function send(res, type, data) { if (res.destroyed || res.writableEnded) { clients.delete(res); return; } res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(type, data) { for (const res of clients) send(res, type, data); }
 let stateTimer = null;
@@ -162,8 +163,8 @@ function wire(c) {
       const changed = teams.get(u.id) !== found.id;
       teams.set(u.id, found.id);
       if (changed) { broadcast('join', { user: u.name, avatar: u.avatar, country: found.id }); log('🤝', '{user} انضم لفريق {team}', { user: u.name, tid: found.id, team: found.name }, { kind: 'join' }); }
-      const now = Date.now(), last = commentAt.get(u.id) || 0;   // منع السبام: نقاط تعليق وحدة كل 3 ثواني لكل مشاهد
-      if (config.game.pointsPerComment > 0 && now - last >= 3000) { commentAt.set(u.id, now); if (commentAt.size > 5000) commentAt.clear(); } else return log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
+      const now = Date.now(), last = commentAt.get(u.id) || 0;   // منع السبام: نقاط التعليق عند الانضمام، وبعدها مرة كل 10 ثواني لكل مشاهد
+      if (config.game.pointsPerComment > 0 && (changed || now - last >= 10000)) { commentAt.set(u.id, now); if (commentAt.size > 5000) commentAt.clear(); } else return log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
       addPoints(found.id, Number(config.game.pointsPerComment), { user: u.name, avatar: u.avatar, kind: 'comment' });
     }
     log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
@@ -375,7 +376,7 @@ const server = http.createServer(async (req, res) => {
       res.write('retry: 2000\n\n');
       clients.add(res);
       send(res, 'config', config); send(res, 'state', state); send(res, 'status', status);
-      if (url.searchParams.get('panel')) { send(res, 'gifts', gifts); send(res, 'logs', logs.slice(-80)); }
+      if (url.searchParams.get('panel')) { send(res, 'gifts', gifts); send(res, 'logs', logs.slice(-80)); if (musicState) send(res, 'musicstate', musicState); }
       req.on('close', () => clients.delete(res));
       return;
     }
@@ -405,6 +406,7 @@ const server = http.createServer(async (req, res) => {
         case '/api/disconnect': await disconnectTikTok(false); return json(res, 200, { ok: true });
         case '/api/reset': resetGame(); return json(res, 200, { ok: true });
         case '/api/stop-music': broadcast('stopmusic', {}); return json(res, 200, { ok: true });
+        case '/api/musicstate': musicState = { ...body, t: Date.now() }; broadcast('musicstate', musicState); return json(res, 200, { ok: true });
         case '/api/points':
           if (state.winner && body.force) { state.winner = null; }
           addPoints(body.id, Number(body.delta) || 0, { user: body.user || 'اختبار', kind: body.kind || 'test', gift: body.gift, giftImage: body.giftImage, count: body.count });

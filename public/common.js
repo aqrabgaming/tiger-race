@@ -147,7 +147,7 @@ class Music {
   constructor() { this.tracks = new Map(); this.current = null; this.holdTimer = null; this.volume = 0.8; this.blocked = false; this.onBlocked = null; this.unlocked = false; }
   track(url) {
     if (!url) return null;
-    if (!this.tracks.has(url)) { const a = new Audio(url); a.loop = true; a.preload = 'auto'; a.volume = 0; a.onerror = () => console.warn('ملف الأغنية غير موجود أو تالف:', url); this.tracks.set(url, a); }
+    if (!this.tracks.has(url)) { const a = new Audio(url); a.loop = true; a.preload = 'auto'; a.volume = 0; a.onerror = () => { this.failed = url; console.warn('ملف الأغنية غير موجود أو تالف:', url); }; a.onplaying = () => { if (this.failed === url) this.failed = null; }; this.tracks.set(url, a); }
     return this.tracks.get(url);
   }
   fade(a, to, ms = 700, then) {
@@ -185,10 +185,57 @@ class Music {
   }
 }
 
+
+/* ===================== مدير الأغاني (نفس طريقة لعبة الخيول) =====================
+ * كل 200ms بيقرر شو لازم يشتغل حسب النقاط الحالية، بدل ما يعتمد على أحداث ممكن تضيع:
+ *  - المتصدر عنده أغنية → أغنيته. ما عنده → أغنية أفضل دولة عندها أغنية ونقاط.
+ *  - الأغنية بتضل شغالة (loop) طول ما السباق ماشي، وما بتتبدل قبل 6 ثواني (إلا عند الفوز).
+ *  - زر الإيقاف بيسكّت لحد أول تقدّم جديد.
+ */
+class MusicDirector {
+  constructor(music, getCtx) { this.music = music; this.get = getCtx; this.url = ''; this.code = null; this.since = 0; this.paused = false; this.lastAdv = null; this.lastAdvAt = 0; this.reason = ''; this.timer = setInterval(() => this.tick(), 200); }
+  boost(id) { this.lastAdv = id; this.lastAdvAt = Date.now(); this.paused = false; }
+  stopNow() { this.paused = true; this.url = ''; this.code = null; this.music.stop(); }
+  reset() { this.lastAdv = null; this.paused = false; this.url = ''; this.code = null; this.music.stop(); }
+  tick() {
+    const { config: c, state: s, enabled } = this.get();
+    if (!c || !s) return;
+    const songOf = (id) => (c.countries.find((x) => x.id === id) || {}).song || '';
+    const pts = s.points || {}, mode = (c.music && c.music.mode) || 'leader';
+    let want = null, reason = '';
+    if (!enabled) reason = 'off';
+    else if (mode === 'off') reason = 'off';
+    else if (this.paused) reason = 'paused';
+    else if (!c.countries.some((x) => x.song)) reason = 'nosongs';
+    else if (s.winner) { want = c.music.winnerSong !== false && songOf(s.winner) ? s.winner : null; if (!want) reason = 'winner'; }
+    else {
+      let lead = null, bs = 0, bestF = null, bf = 0;
+      for (const x of c.countries) { const v = pts[x.id] || 0; if (v > bs) { bs = v; lead = x.id; } if (v > bf && x.song) { bf = v; bestF = x.id; } }
+      const hold = Number(c.music.holdSec) || 0;
+      const last = this.lastAdv && songOf(this.lastAdv) && (pts[this.lastAdv] || 0) > 0 ? this.lastAdv : null;
+      if (mode === 'boost') {
+        want = last || (songOf(lead) ? lead : bestF);
+        if (hold > 0 && Date.now() - this.lastAdvAt > hold * 1000) want = null;
+      } else want = songOf(lead) ? lead : bestF;
+      if (!want) reason = bs > 0 ? 'nosongpts' : 'waiting';
+    }
+    const url = want ? songOf(want) : '', now = Date.now();
+    if (url !== this.url) {
+      if (!this.url || !url || s.winner || now - this.since > 6000) {
+        this.url = url; this.code = want; this.since = now;
+        if (url) this.music.play(url, 0, !!s.winner, 0); else this.music.stop();
+      }
+    } else if (url && !this.music.blocked && !this.music.isPlaying(url)) this.music.play(url, 0);   // رجّعها إذا وقفت لأي سبب
+    if (!reason && url) reason = this.music.blocked ? 'blocked' : this.music.failed === url ? 'badfile' : this.music.volume <= 0 ? 'mute' : this.music.isPlaying(url) ? 'playing' : 'starting';
+    this.reason = reason;
+  }
+  report() { return { reason: this.reason, country: this.code, url: this.url }; }
+}
+
 /* ============================ الاتصال بالسيرفر ============================ */
 function connectEvents(handlers, isPanel) {
   const es = new EventSource('/events' + (isPanel ? '?panel=1' : ''));
-  ['config', 'state', 'status', 'boost', 'win', 'reset', 'join', 'log', 'logs', 'gifts', 'ping', 'stopmusic'].forEach((t) =>
+  ['config', 'state', 'status', 'boost', 'win', 'reset', 'join', 'log', 'logs', 'gifts', 'ping', 'stopmusic', 'musicstate'].forEach((t) =>
     es.addEventListener(t, (e) => handlers[t] && handlers[t](JSON.parse(e.data))));
   es.onopen = () => handlers.open && handlers.open();
   es.onerror = () => handlers.error && handlers.error();

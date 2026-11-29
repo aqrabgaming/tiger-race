@@ -122,12 +122,7 @@ function applyConfig(c) {
   if (k !== mediaKey) { mediaKey = k; media = (a.type !== 'tiger' && a.file) ? new TigerArt.MediaAnimal(a.file, a.type, { frames: a.frames, fps: a.fps, key: a.key, mirror: a.mirror, rig: a.file === '/tiger-photo.png' ? { ...TIGER_PHOTO_RIG, speed: 1.25 * (Number(a.motion) || 1), swing: 0.55 * Math.min(1.25, 0.85 + 0.15 * (Number(a.motion) || 1)) } : null, warp: { legTop: Number(a.legTop) || 0.58, split: Number(a.legSplit) || 0.55, swing: Number(a.legSwing ?? 0.07) } }) : null; }
   buildLegend();
   relayout();
-  // إذا تغيّر وضع الأغاني أو أغنية دولة، نعيد تقييم أغنية المتصدر (بدون ما نرجّع أغنية أوقفها المستخدم)
-  const mk = (c.music?.mode || '') + '|' + c.countries.map((x) => x.id + '=' + (x.song || '')).join(',');
-  if (musicKey && mk !== musicKey && !musicStopped) { lastLeader = null; onState(state); }
-  musicKey = mk;
 }
-let musicKey = '', musicStopped = false;
 function newLane(id) { return { id, disp: 0, y: null, vel: 0, phase: Math.random() * 6, tiger: new TigerArt.Tiger(), boost: 0, scroll: Math.random() * 1000, floats: [], lastPts: 0 }; }
 
 function relayout() {
@@ -171,11 +166,6 @@ function onState(s) {
     box.style.display = ''; box.querySelector('span').textContent = I18N.countryLabel(L);
     const fc = box.querySelector('canvas'); const g = fc.getContext('2d'); g.clearRect(0, 0, 96, 64); g.drawImage(Flags.get(L.flag), 0, 0, 96, 64);
   } else box.style.display = 'none';
-  if (soundOn() && config.music.mode === 'leader' && L && L.id !== lastLeader && !state.winner) {
-    musicStopped = false;
-    if (song(L.id)) music.play(song(L.id), 0); else music.stop();   // دولة بدون أغنية: ما تضل أغنية المتصدر القديم شغالة
-  }
-  lastLeader = L ? L.id : null;
   if (!state.winner) document.getElementById('winner').classList.remove('show');
 }
 function song(id) { return config.countries.find((c) => c.id === id)?.song || ''; }
@@ -185,11 +175,7 @@ function onBoost(b) {
   const lane = lanes.get(b.country); if (!lane) return;
   lane.boost = Math.min(1.5, lane.boost + (b.kind === 'like' ? 0.15 : 0.8));
   if (b.kind !== 'like' || b.amount >= 5) lane.floats.push({ t: 0, text: '+' + b.amount, big: b.kind === 'gift' });
-  if (soundOn() && config.music.mode === 'boost' && song(b.country)) music.play(song(b.country), Number(config.music.holdSec) || 0, false, 6);   // ما بتتبدل الأغنية قبل 6 ثواني   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
-  // وضع المتصدر: أي تقدّم بيرجّع أغنية المتصدر إذا كانت واقفة (بعد زر الإيقاف أو تجربة أغنية)
-  if (soundOn() && config.music.mode === 'leader' && !state.winner) setTimeout(() => {
-    const L = leader(); if (L && song(L.id) && !music.isPlaying(song(L.id))) { musicStopped = false; music.play(song(L.id), 0); }
-  }, 150);
+  director.boost(b.country);   // أي تقدّم (هدية، لايك، تعليق) بيشغّل/بيرجّع الأغنية
   if (b.kind === 'gift' || b.kind === 'test') toast(b);
 }
 function onJoin(j) {
@@ -222,9 +208,10 @@ function onWin(w) {
   box.querySelector('.wname').textContent = I18N.countryLabel(c);
   box.classList.add('show');
   for (let i = 0; i < 260; i++) particles.push({ x: Math.random() * W, y: -Math.random() * 600, vx: (Math.random() - 0.5) * 120, vy: 250 + Math.random() * 300, r: 6 + Math.random() * 10, c: `hsl(${Math.random() * 360},90%,60%)`, rot: Math.random() * 6, life: 6, confetti: true });
-  if (soundOn() && config.music.winnerSong) music.play(song(c.id), Number(config.game.autoResetSec) || 20, true);
 }
-function onReset() { musicStopped = false; document.getElementById('winner').classList.remove('show'); for (const l of lanes.values()) l.floats = []; if (soundOn()) music.stop(); }
+function onReset() { document.getElementById('winner').classList.remove('show'); for (const l of lanes.values()) l.floats = []; director.reset(); }
+const director = new MusicDirector(music, () => ({ config, state, enabled: soundOn() }));
+if (!PREVIEW && !DEMO) setInterval(() => { if (soundOn() || config.music.output !== 'panel') fetch('/api/musicstate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(director.report()) }).catch(() => {}); }, 1000);
 
 /* ---------------- الصوت ---------------- */
 const soundBtn = document.getElementById('sound');
@@ -444,7 +431,7 @@ if (DEMO) {
   connectEvents({
     open: () => (connEl.style.display = 'none'),
     error: () => (connEl.style.display = 'block'),
-    config: applyConfig, state: onState, boost: onBoost, win: onWin, reset: onReset, join: onJoin, stopmusic: () => { musicStopped = true; music.stop(); }
+    config: applyConfig, state: onState, boost: onBoost, win: onWin, reset: onReset, join: onJoin, stopmusic: () => director.stopNow()
   });
 }
 </script>
