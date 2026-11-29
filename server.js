@@ -111,7 +111,7 @@ let reconnectDelay = 5000;
 const status = { state: 'disconnected', message: 'غير متصل', vars: {}, retryIn: 0, username: '', roomId: null, viewers: 0, likes: 0, gifts: 0, comments: 0, since: null, library: !!TikTok };
 
 function setStatus(st, message, extra = {}, vars = {}) {
-  Object.assign(status, { state: st, message, vars, retryIn: 0 }, extra);
+  Object.assign(status, { state: st, message, vars, retryIn: 0, detail: '' }, extra);
   broadcast('status', status);
   console.log(`[${st}] ${I18N.t(message, vars, 'en')}`);
 }
@@ -211,7 +211,7 @@ function explainError(e) {
   const m = String(e?.message || e || '');
   if (/offline|not.*live|isn't online|ended|LIVE has ended|UserOfflineError/i.test(m)) return 'الحساب ليس في بث مباشر الآن — افتح اللايف ثم اضغط اتصال';
   if (/not found|user.*exist|404/i.test(m)) return 'اسم المستخدم غير صحيح';
-  if (/rate|429|sign/i.test(m)) return 'تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key';
+  if (/rate|429|sign/i.test(m)) return ['تم رفض الطلب مؤقتاً (حد الاستخدام) — جرّب بعد دقيقة أو أضف Sign API Key', { err: m.slice(0, 140) }];
   if (/ENOTFOUND|ECONN|timeout|network/i.test(m)) return 'مشكلة بالإنترنت — تأكد من الاتصال';
   return ['فشل الاتصال: {err}', { err: m.slice(0, 160) }];
 }
@@ -226,7 +226,13 @@ async function connectTikTok(username) {
 
   const Conn = TikTok.TikTokLiveConnection || TikTok.WebcastPushConnection;
   const opts = { processInitialData: false, enableExtendedGiftInfo: true, fetchRoomInfoOnConnect: true };
-  if (config.signApiKey) opts.signApiKey = config.signApiKey;
+  const key = String(config.signApiKey || '').trim();
+  if (key) {
+    // المكتبة بتحفظ أول عميل توقيع بتعمله، فلازم نحدّث المفتاح ونعمل عميل جديد كل مرة
+    try { if (TikTok.SignConfig) TikTok.SignConfig.apiKey = key; } catch (_) {}
+    opts.signApiKey = key;
+    try { if (TikTok.createEulerClient) opts.eulerApiInstance = TikTok.createEulerClient(); } catch (_) {}
+  }
   conn = new Conn(username, opts);
   wire(conn);
   setStatus('connecting', 'جاري الاتصال بلايف @{u}…', { username, roomId: null }, { u: username });
@@ -237,7 +243,8 @@ async function connectTikTok(username) {
     log('✅', 'تم الاتصال بلايف @{u}', { u: username });
     loadGifts();
   } catch (e) {
-    { const ex = explainError(e); Array.isArray(ex) ? setStatus('error', ex[0], {}, ex[1]) : setStatus('error', ex); }
+    console.warn('connect error:', e && (e.stack || e.message || e));
+    { const ex = explainError(e); Array.isArray(ex) ? setStatus('error', ex[0], { detail: ex[1].err || '' }, ex[1]) : setStatus('error', ex, { detail: String(e?.message || e || '').slice(0, 140) }); }
     scheduleReconnect();
   }
 }

@@ -111,6 +111,7 @@
     </div>
     <div class="status-box">
       <div class="msg"><span class="dot" id="sdot"></span><span id="smsg">غير متصل</span></div>
+      <div id="sdetail" style="direction:ltr;text-align:left;color:var(--mut);font-size:12px;margin-top:6px;word-break:break-word"></div>
       <div class="stats">
         <div class="stat"><b id="stViewers">0</b><span>مشاهد الآن</span></div>
         <div class="stat"><b id="stLikes">0</b><span>لايك</span></div>
@@ -384,6 +385,7 @@ function showStatus(s) {
   for (const id of ['hdot', 'sdot']) $('#' + id).className = 'dot ' + s.state;
   $('#hstatus').textContent = I18N.t({ connected: '🔴 LIVE متصل', connecting: 'جاري الاتصال…', reconnecting: 'إعادة الاتصال…', error: 'خطأ بالاتصال', ended: 'انتهى البث', disconnected: 'غير متصل' }[s.state] || s.state);
   $('#smsg').textContent = I18N.t(s.message || '', s.vars || {}) + (s.retryIn ? I18N.t(' (إعادة المحاولة بعد {s} ث)', { s: s.retryIn }) : '');
+  $('#sdetail').textContent = s.detail ? '⚙️ ' + s.detail : '';
   $('#stViewers').textContent = fmtNum(s.viewers); $('#stLikes').textContent = fmtNum(s.likes);
   $('#stGifts').textContent = fmtNum(s.gifts); $('#stComments').textContent = fmtNum(s.comments);
   $('#stRoom').textContent = s.roomId || '—';
