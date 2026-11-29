@@ -155,9 +155,16 @@ class Music {
     const from = a.volume, steps = Math.max(1, Math.round(ms / 30)); let i = 0;
     a._fade = setInterval(() => { i++; a.volume = Math.min(1, Math.max(0, from + ((to - from) * i) / steps)); if (i >= steps) { clearInterval(a._fade); then && then(); } }, 30);
   }
-  play(url, holdSec = 12, restart = false) {
+  isPlaying(url) { const a = url && this.tracks.get(url); return !!(a && this.current === a && !a.paused); }
+  // minSwitchSec: ما بنبدّل لأغنية تانية قبل ما تكمّل الحالية هالمدة (حتى ما تتقطع الأغاني)
+  play(url, holdSec = 12, restart = false, minSwitchSec = 0) {
     if (!url) return;
     const a = this.track(url);
+    if (this.current && this.current !== a && minSwitchSec > 0 && !this.current.paused && Date.now() - (this.startedAt || 0) < minSwitchSec * 1000) {
+      clearTimeout(this.holdTimer); if (holdSec > 0) this.holdTimer = setTimeout(() => this.stop(), holdSec * 1000);
+      return;
+    }
+    if (this.current !== a) this.startedAt = Date.now();
     if (this.current !== a) {
       if (this.current) { const old = this.current; this.fade(old, 0, 600, () => old.pause()); }
       this.current = a;

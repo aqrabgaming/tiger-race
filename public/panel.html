@@ -462,7 +462,7 @@ connectEvents({
       lastLeader = L ? L.id : null;
     }
   },
-  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0); },
+  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0, false, 6); },
   win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
   reset: () => { if (panelSound()) music.stop(); },
   stopmusic: () => music.stop(),

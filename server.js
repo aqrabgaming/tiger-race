@@ -183,9 +183,10 @@ function wire(c) {
     status.gifts += count;
 
     learnGift(g);
+    // هدية دولة معيّنة بتروح لهالدولة، بس ما بتغيّر فريق المشاهد إذا كان مختار دولة (الفريق بيتحدد من التعليق)
     let target = countryByGift(g);
-    if (target) teams.set(u.id, target.id);
-    else if (config.game.otherGifts === 'team' && teams.has(u.id)) target = country(teams.get(u.id));
+    if (target && !teams.has(u.id)) { teams.set(u.id, target.id); broadcast('join', { user: u.name, avatar: u.avatar, country: target.id }); }
+    else if (!target && config.game.otherGifts === 'team' && teams.has(u.id)) target = country(teams.get(u.id));
 
     const pts = Math.round(g.diamonds * count * Number(config.game.pointsPerDiamond || 1));
     if (target) log('🎁', '{user} أرسل {gift} ×{count} ← {team} +{pts}', { user: u.name, gift: g.name, count, tid: target.id, team: target.name, pts }, { kind: 'gift' });
