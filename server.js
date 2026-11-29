@@ -39,6 +39,7 @@ let config = clone(DEFAULT_CONFIG);
 try { config = deepMerge(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch (_) {}
 // النصوص الافتراضية القديمة → فاضي، حتى تتبدل حسب اللغة
 for (const [k, olds] of [['title', ['سباق النمور']], ['subtitle', ['اكتب اسم دولتك بالتعليقات وشجّع نمرها!', 'اكتب اسم دولتك بالتعليقات وادعم نمرها بالهدايا!']]]) if (olds.includes(config[k])) config[k] = '';
+if (config.music && Number(config.music.holdSec) === 12) config.music.holdSec = 0;   // القيمة القديمة: الأغنية كانت توقف بعد 12 ثانية
 function saveConfig() { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2)); }
 
 let gifts = [];

@@ -22,7 +22,7 @@
     music: {
       mode: 'boost',           // boost = أغنية الدولة اللي تقدمت | leader = أغنية المتصدر | off
       output: 'overlay',       // overlay = الصوت من واجهة اللعبة (OBS) | panel = من لوحة التحكم
-      holdSec: 12,             // كم ثانية تستمر الأغنية بعد آخر تقدم
+      holdSec: 0,              // 0 = الأغنية بتضل شغالة لحد ما دولة تانية تتقدّم | رقم = بتوقف بعد هالثواني من آخر تقدّم
       volume: 0.8,
       muted: false,           // كتم الصوت
       winnerSong: true

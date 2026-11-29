@@ -179,7 +179,7 @@ function onBoost(b) {
   const lane = lanes.get(b.country); if (!lane) return;
   lane.boost = Math.min(1.5, lane.boost + (b.kind === 'like' ? 0.15 : 0.8));
   if (b.kind !== 'like' || b.amount >= 5) lane.floats.push({ t: 0, text: '+' + b.amount, big: b.kind === 'gift' });
-  if (soundOn() && config.music.mode === 'boost') music.play(song(b.country), Number(config.music.holdSec) || 12);   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
+  if (soundOn() && config.music.mode === 'boost') music.play(song(b.country), Number(config.music.holdSec) || 0);   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
   if (b.kind === 'gift' || b.kind === 'test') toast(b);
 }
 function onJoin(j) {

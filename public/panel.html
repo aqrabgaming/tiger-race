@@ -174,7 +174,7 @@
     <div class="grid">
       <label>متى تشتغل الأغنية<select data-k="music.mode"><option value="boost">أغنية الدولة اللي تقدّمت</option><option value="leader">أغنية الدولة المتصدرة</option><option value="off">بدون أغاني</option></select></label>
       <label>الصوت يطلع من<select data-k="music.output"><option value="overlay">واجهة اللعبة (OBS / البث)</option><option value="panel">لوحة التحكم هذه</option></select></label>
-      <label>مدة الأغنية بعد آخر تقدّم (ثانية)<input type="number" min="0" data-k="music.holdSec"></label>
+      <label>مدة الأغنية بعد آخر تقدّم (ثانية) <small>(0 = بتضل شغالة لحد ما دولة تانية تتقدّم)</small><input type="number" min="0" data-k="music.holdSec"></label>
       <label>مستوى الصوت <input type="range" min="0" max="1" step="0.05" data-k="music.volume"></label>
       <label class="chk"><input type="checkbox" data-k="music.winnerSong"> تشغيل أغنية الفائز</label>
     </div>
@@ -462,7 +462,7 @@ connectEvents({
       lastLeader = L ? L.id : null;
     }
   },
-  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 12); },
+  boost: (b) => { if (panelSound() && cfg.music.mode === 'boost') music.play(songOf(b.country), Number(cfg.music.holdSec) || 0); },
   win: (w) => { if (panelSound() && cfg.music.winnerSong) music.play(songOf(w.country), Number(cfg.game.autoResetSec) || 20, true); },
   reset: () => { if (panelSound()) music.stop(); },
   stopmusic: () => music.stop(),

@@ -1,7 +1,7 @@
 {
   "name": "tiger-race",
   "productName": "Tiger Race",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Tiger Race — interactive TikTok LIVE game / سباق النمور",
   "author": "Tiger Race",
   "main": "electron/main.js",

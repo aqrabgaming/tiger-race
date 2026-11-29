@@ -92,6 +92,7 @@
     ['واجهة اللعبة (OBS / البث)', 'Oyun ekranı (OBS / yayın)', 'Game screen (OBS / stream)', 'Écran du jeu (OBS / live)'],
     ['لوحة التحكم هذه', 'Bu kontrol paneli', 'This control panel', 'Ce panneau de contrôle'],
     ['مدة الأغنية بعد آخر تقدّم (ثانية)', 'Son ilerlemeden sonra şarkı süresi (saniye)', 'Song length after the last boost (seconds)', 'Durée de la chanson après la dernière avancée (secondes)'],
+    ['(0 = بتضل شغالة لحد ما دولة تانية تتقدّم)', '(0 = başka bir ülke öne geçene kadar çalar)', '(0 = keeps playing until another country moves ahead)', '(0 = continue jusqu’à ce qu’un autre pays avance)'],
     ['مستوى الصوت', 'Ses seviyesi', 'Volume', 'Volume'],
     ['تشغيل أغنية الفائز', 'Kazananın şarkısını çal', 'Play the winner’s song', 'Jouer la chanson du gagnant'],
     ['🐅 شكل النمر', '🐅 Kaplanın görünümü', '🐅 Tiger look', '🐅 Apparence du tigre'],
