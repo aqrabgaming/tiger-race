@@ -158,14 +158,13 @@
       <label>النص أسفل السباق <small>(فاضي = حسب اللغة)</small><input type="text" data-k="subtitle"></label>
       <label>نوع السباق<select data-k="game.mode"><option value="target">يفوز أول من يصل للهدف</option><option value="relative">سباق مفتوح بلا نهاية</option></select></label>
       <label>نقاط الفوز (الهدف)<input type="number" min="10" data-k="game.target"></label>
-      <label>نقاط لكل ماسة 💎 من الهدية<input type="number" min="0" step="0.1" data-k="game.pointsPerDiamond"></label>
-      <label>الهدايا غير المخصصة<select data-k="game.otherGifts"><option value="team">تُحسب لفريق المشاهد</option><option value="ignore">تجاهلها</option></select></label>
+      <label>نقاط لكل ماسة 💎 من أي هدية<input type="number" min="0" step="0.1" data-k="game.pointsPerDiamond"></label>
       <label>نقاط لكل لايك ❤️ (لفريق المشاهد)<input type="number" min="0" step="0.1" data-k="game.pointsPerLike"></label>
       <label>نقاط كتابة اسم الدولة 💬<input type="number" min="0" data-k="game.pointsPerComment"></label>
       <label>جولة جديدة تلقائياً بعد الفوز (ثانية، 0 = يدوي)<input type="number" min="0" data-k="game.autoResetSec"></label>
       <label class="chk"><input type="checkbox" data-k="game.showLegend"> إظهار أسماء الدول أسفل السباق</label>
     </div>
-    <p class="hint">💡 المشاهد ينضم لفريق دولته عندما يكتب اسمها بالتعليقات أو يرسل هديتها. بعدها لايكاته وهداياه الأخرى تدفع نمر دولته.</p>
+    <p class="hint">💡 اللاعب ينضم لفريق دولته لما يكتب اسمها بالتعليقات (بأي لغة). بعدها أي هدية بيبعتها وكل لايكاته بتنحسب لدولته.</p>
   </section>
 
   <!-- الأغاني -->
@@ -304,7 +303,6 @@ function renderCountries() {
         <label class="fv">${ft === 'builtin' ? `اختر العلم<select data-f="flagBuiltin">${flagOptions(c.flag.value)}</select>`
           : ft === 'iso' ? `رمز الدولة (حرفين)<input type="text" data-f="flagIso" maxlength="6" style="direction:ltr" value="${esc(c.flag.value)}">`
           : `صورة العلم<span class="row"><button class="file sm">📁 رفع<input type="file" accept="image/*" data-f="flagFile"></button></span>`}</label>
-        <label>الهدية المخصصة<button class="giftbtn" data-f="gift">${c.gift?.image ? `<img src="${esc(c.gift.image)}">` : '🎁'} <span>${esc(c.gift?.name || 'اختر هدية')}</span></button></label>
         <label>أغنية الدولة<span class="row"><button class="file sm">🎵 رفع أغنية<input type="file" accept="audio/*" data-f="song"></button>
           ${c.song ? `<button class="sm" data-f="play">▶</button><button class="sm" data-f="stop">■</button>` : ''}<span class="hint" style="${c.song ? '' : 'color:var(--bad);font-weight:700'}">${c.song ? '✓ ' + esc(c.songName || 'أغنية') : '⚠️ <b>لا توجد</b>'}</span></span></label>
         <div class="tools">
@@ -327,12 +325,11 @@ function renderCountries() {
     };
     const fb = el.querySelector('[data-f=flagBuiltin]'); if (fb) fb.onchange = (e) => { c.flag = { type: 'builtin', value: e.target.value }; drawFlag(); save(); };
     const fi = el.querySelector('[data-f=flagIso]'); if (fi) fi.onchange = (e) => { c.flag = { type: 'iso', value: e.target.value.trim().toLowerCase() }; drawFlag(); setTimeout(drawFlag, 1200); save(); };
-    const ff = el.querySelector('[data-f=flagFile]'); if (ff) ff.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); c.flag = { type: 'upload', value: r.url }; save(); renderCountries(); };
-    el.querySelector('[data-f=gift]').onclick = () => openGifts(c);
-    el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
+    const ff = el.querySelector('[data-f=flagFile]'); if (ff) ff.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.flag = { type: 'upload', value: r.url }; save(); renderCountries(); };
+    el.querySelector('[data-f=song]').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); c.song = r.url; c.songName = f.name; save(); renderCountries(); };
     const pl = el.querySelector('[data-f=play]'); if (pl) pl.onclick = () => { music.unlock(); music.play(c.song, 0, true); };
     const st = el.querySelector('[data-f=stop]'); if (st) st.onclick = () => { music.stop(); api('stop-music'); };
-    el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test', gift: c.gift?.name, giftImage: c.gift?.image })));
+    el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => api('points', { id: c.id, delta: Number(b.dataset.add), user: I18N.t('لوحة التحكم'), kind: 'test' })));
     el.querySelector('[data-f=up]').onclick = () => { [cfg.countries[i - 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i - 1]]; save(); renderCountries(); };
     el.querySelector('[data-f=down]').onclick = () => { [cfg.countries[i + 1], cfg.countries[i]] = [cfg.countries[i], cfg.countries[i + 1]]; save(); renderCountries(); };
     el.querySelector('[data-f=del]').onclick = () => { if (confirm(I18N.t('حذف {name}؟', { name: I18N.countryLabel(c) }))) { cfg.countries.splice(i, 1); save(); renderCountries(); } };
@@ -372,7 +369,7 @@ $('#giftModal').onclick = (e) => { if (e.target.id === 'giftModal') closeGifts()
 /* --------------- الحيوان --------------- */
 $('#animalFile').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  const r = await upload(f); cfg.animal.file = r.url;
+  const r = await upload(f).catch(() => null); if (!r || !r.url) return alert(I18N.t('فشل رفع الملف')); cfg.animal.file = r.url;
   cfg.animal.type = f.type.startsWith('video') ? 'video' : 'sprite';
   save(); bindFields();
 };
@@ -415,7 +412,7 @@ function addLog(e) {
 function fitPreview() { const w = $('#pv').clientWidth; $('#pvf').style.transform = `scale(${w / 1080})`; }
 addEventListener('resize', fitPreview); setTimeout(fitPreview, 50);
 function testAll() {
-  let n = 0; const t = setInterval(() => { const c = cfg.countries[Math.floor(Math.random() * cfg.countries.length)]; if (c) api('points', { id: c.id, delta: [10, 20, 50, 100][Math.floor(Math.random() * 4)], user: I18N.t('تجربة'), kind: 'test', gift: c.gift?.name, giftImage: c.gift?.image }); if (++n > 12) clearInterval(t); }, 300);
+  let n = 0; const t = setInterval(() => { const c = cfg.countries[Math.floor(Math.random() * cfg.countries.length)]; if (c) api('points', { id: c.id, delta: [10, 20, 50, 100][Math.floor(Math.random() * 4)], user: I18N.t('تجربة'), kind: 'test' }); if (++n > 12) clearInterval(t); }, 300);
 }
 
 /* --------------- أدوات --------------- */
@@ -458,7 +455,7 @@ connectEvents({
     document.querySelectorAll('[data-pts]').forEach((el) => (el.textContent = fmtNum(s.points[el.dataset.pts])));
     if (panelSound() && cfg.music.mode === 'leader') {
       const L = [...cfg.countries].sort((a, b) => (s.points[b.id] || 0) - (s.points[a.id] || 0))[0];
-      if (L && (s.points[L.id] || 0) > 0 && L.id !== lastLeader && !s.winner) music.play(songOf(L.id), 0);
+      if (L && (s.points[L.id] || 0) > 0 && L.id !== lastLeader && !s.winner) { if (songOf(L.id)) music.play(songOf(L.id), 0); else music.stop(); }
       lastLeader = L ? L.id : null;
     }
   },

@@ -53,6 +53,7 @@ if (!gifts.length) gifts = [   // هدايا شائعة لحتى ما تكون �
 const state = { points: {}, winner: null, roundEndsAt: null, round: 1 };
 const teams = new Map();      // uniqueId -> countryId
 const streaks = new Map();    // تتبع سلاسل الهدايا المتكررة
+const commentAt = new Map();  // آخر تعليق احتُسب لكل مشاهد
 let resetTimer = null;
 
 function country(id) { return config.countries.find((c) => c.id === id); }
@@ -86,7 +87,7 @@ function resetGame() {
   clearTimeout(resetTimer);
   for (const id of Object.keys(state.points)) state.points[id] = 0;
   state.winner = null; state.roundEndsAt = null; state.round++;
-  streaks.clear();
+  streaks.clear(); commentAt.clear();
   broadcast('reset', {});
   pushState();
   log('🔄', 'بدأت الجولة {n}', { n: state.round });
@@ -94,12 +95,12 @@ function resetGame() {
 
 /* ------------------------------ البث اللحظي (SSE) ------------------------------ */
 const clients = new Set();
-function send(res, type, data) { res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+function send(res, type, data) { if (res.destroyed || res.writableEnded) { clients.delete(res); return; } res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
 function broadcast(type, data) { for (const res of clients) send(res, type, data); }
 let stateTimer = null;
 function pushState() { stateTimer = null; broadcast('state', state); }
 function scheduleState() { if (!stateTimer) stateTimer = setTimeout(pushState, 80); }
-setInterval(() => broadcast('ping', Date.now()), 15000);
+setInterval(() => broadcast('ping', Date.now()), 15000).unref();
 
 const logs = [];
 function log(icon, text, vars = {}, extra = {}) {
@@ -151,9 +152,6 @@ function countryByComment(text) {   // بيتعرّف على اسم الدولة
   for (const c of config.countries) { const sc = I18N.matchScore(text, c, aliasCache); if (sc > score) { score = sc; best = c; } }
   return best;
 }
-function countryByGift(g) {
-  return config.countries.find((c) => c.gift && ((c.gift.id && g.id && String(c.gift.id) === String(g.id)) || (c.gift.name && norm(c.gift.name) === norm(g.name))));
-}
 
 function wire(c) {
   c.on('chat', (d) => {
@@ -164,7 +162,9 @@ function wire(c) {
       const changed = teams.get(u.id) !== found.id;
       teams.set(u.id, found.id);
       if (changed) { broadcast('join', { user: u.name, avatar: u.avatar, country: found.id }); log('🤝', '{user} انضم لفريق {team}', { user: u.name, tid: found.id, team: found.name }, { kind: 'join' }); }
-      if (config.game.pointsPerComment > 0) addPoints(found.id, Number(config.game.pointsPerComment), { user: u.name, avatar: u.avatar, kind: 'comment' });
+      const now = Date.now(), last = commentAt.get(u.id) || 0;   // منع السبام: نقاط تعليق وحدة كل 3 ثواني لكل مشاهد
+      if (config.game.pointsPerComment > 0 && now - last >= 3000) { commentAt.set(u.id, now); if (commentAt.size > 5000) commentAt.clear(); } else return log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
+      addPoints(found.id, Number(config.game.pointsPerComment), { user: u.name, avatar: u.avatar, kind: 'comment' });
     }
     log('💬', '{user}: {text}', { user: u.name, text: d.comment }, { kind: 'chat' });
   });
@@ -183,14 +183,12 @@ function wire(c) {
     status.gifts += count;
 
     learnGift(g);
-    // هدية دولة معيّنة بتروح لهالدولة، بس ما بتغيّر فريق المشاهد إذا كان مختار دولة (الفريق بيتحدد من التعليق)
-    let target = countryByGift(g);
-    if (target && !teams.has(u.id)) { teams.set(u.id, target.id); broadcast('join', { user: u.name, avatar: u.avatar, country: target.id }); }
-    else if (!target && config.game.otherGifts === 'team' && teams.has(u.id)) target = country(teams.get(u.id));
+    // أي هدية من لاعب منضم بتنحسب لدولته (الفريق بيتحدد لما يكتب اسم دولته بالتعليقات)
+    const target = teams.has(u.id) ? country(teams.get(u.id)) : null;
 
     const pts = Math.round(g.diamonds * count * Number(config.game.pointsPerDiamond || 1));
     if (target) log('🎁', '{user} أرسل {gift} ×{count} ← {team} +{pts}', { user: u.name, gift: g.name, count, tid: target.id, team: target.name, pts }, { kind: 'gift' });
-    else log('🎁', '{user} أرسل {gift} ×{count} (بدون فريق)', { user: u.name, gift: g.name, count }, { kind: 'gift' });
+    else log('🎁', '{user} أرسل {gift} ×{count} (بدون فريق — لازم يكتب اسم دولته)', { user: u.name, gift: g.name, count }, { kind: 'gift' });
     if (target) addPoints(target.id, pts, { user: u.name, avatar: u.avatar, gift: g.name, giftImage: g.image, count, kind: 'gift' });
   });
 
@@ -207,9 +205,9 @@ function wire(c) {
 
   c.on('roomUser', (d) => { status.viewers = Number(d.viewerCount ?? d.total ?? d.totalUser ?? 0); scheduleStatus(); });
   c.on('member', (d) => log('👋', '{user} دخل البث', { user: userOf(d).name }, { kind: 'member' }));
-  c.on('streamEnd', () => { setStatus('ended', 'انتهى البث المباشر'); scheduleReconnect(); });
+  c.on('streamEnd', () => { if (c !== conn) return; setStatus('ended', 'انتهى البث المباشر'); scheduleReconnect(); });
   c.on('disconnected', () => {
-    if (manualDisconnect) return;
+    if (manualDisconnect || c !== conn || status.state !== 'connected') return;   // فشل الاتصال الأول بيعالجه connectTikTok نفسه
     setStatus('reconnecting', 'انقطع الاتصال — جاري إعادة المحاولة…');
     scheduleReconnect();
   });
@@ -235,11 +233,14 @@ function explainError(e) {
   return ['فشل الاتصال: {err}', { err: m.slice(0, 300) }];
 }
 
+let connectSeq = 0;
 async function connectTikTok(username) {
+  const seq = ++connectSeq;   // ضغطتين ورا بعض ما بيعملوا اتصالين
   username = String(username || config.username || '').replace(/^@/, '').trim();
   if (!username) return setStatus('error', 'اكتب اسم المستخدم أولاً');
   if (!TikTok) return setStatus('error', 'مكتبة tiktok-live-connector غير مثبتة — شغّل npm install');
   await disconnectTikTok(true);
+  if (seq !== connectSeq) return;
   manualDisconnect = false;
   if (config.username !== username) { config.username = username; saveConfig(); broadcast('config', config); }
 
@@ -258,12 +259,15 @@ async function connectTikTok(username) {
   wire(conn);
   setStatus('connecting', 'جاري الاتصال بلايف @{u}…', { username, roomId: null }, { u: username });
   try {
-    const st = await conn.connect();
+    const mine = conn;
+    const st = await mine.connect();
+    if (seq !== connectSeq || conn !== mine) { try { await mine.disconnect(); } catch (_) {} return; }
     reconnectDelay = 5000;
     setStatus('connected', 'متصل بلايف @{u} ✅', { roomId: st?.roomId || null, since: Date.now() }, { u: username });
     log('✅', 'تم الاتصال بلايف @{u}', { u: username });
     if (config.businessGiftList) loadGifts();   // قائمة الهدايا الكاملة بدها خطة مدفوعة
   } catch (e) {
+    if (seq !== connectSeq) return;   // اتصال أحدث بلّش أو المستخدم ضغط قطع
     console.warn('connect error:', e && (e.stack || e.message || e));
     { const ex = explainError(e), det = errText(e).slice(0, 400); Array.isArray(ex) ? setStatus('error', ex[0], { detail: det }, ex[1]) : setStatus('error', ex, { detail: det }); }
     scheduleReconnect();
@@ -271,6 +275,7 @@ async function connectTikTok(username) {
 }
 
 async function disconnectTikTok(silent) {
+  if (!silent) connectSeq++;   // يلغي أي محاولة اتصال شغالة
   manualDisconnect = true;
   clearTimeout(reconnectTimer);
   if (conn) { try { await conn.disconnect(); } catch (_) {} conn.removeAllListeners?.(); conn = null; }
@@ -317,6 +322,7 @@ async function loadGifts() {
       // تحديث صور الهدايا المختارة تلقائياً
       let touched = false;
       for (const c of config.countries) {
+        if (!c.gift) continue;
         const m = gifts.find((g) => (c.gift.id && String(g.id) === String(c.gift.id)) || norm(g.name) === norm(c.gift.name));
         if (m && (c.gift.image !== m.image || c.gift.id !== m.id)) { c.gift.image = m.image; c.gift.id = m.id; touched = true; }
       }
@@ -334,13 +340,16 @@ function serveFile(res, file, req) {
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
     const range = req.headers.range;
     if (range && /^bytes=/.test(range)) {            // دعم التقديم في ملفات الصوت والفيديو
-      const [s, e] = range.replace('bytes=', '').split('-');
-      const start = Number(s) || 0, end = e ? Number(e) : st.size - 1;
+      const [s, e] = range.replace('bytes=', '').split(',')[0].split('-');
+      let start = s === '' ? Math.max(0, st.size - (Number(e) || 0)) : Number(s), end = (s !== '' && e) ? Number(e) : st.size - 1;
+      if (!Number.isFinite(start) || !Number.isFinite(end)) { start = 0; end = st.size - 1; }
+      end = Math.min(end, st.size - 1);
+      if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
       res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
-      return fs.createReadStream(file, { start, end }).pipe(res);
+      return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
     }
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' });
-    fs.createReadStream(file).pipe(res);
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
 }
 function readBody(req, limit = 300 * 1024 * 1024) {
@@ -354,8 +363,9 @@ function readBody(req, limit = 300 * 1024 * 1024) {
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const p = decodeURIComponent(url.pathname);
+  let url, p;
+  try { url = new URL(req.url, 'http://127.0.0.1'); p = decodeURIComponent(url.pathname); }
+  catch (_) { res.writeHead(400); return res.end('Bad request'); }
   try {
     if (p === '/' || p === '/panel') return serveFile(res, path.join(PUBLIC, 'panel.html'), req);
     if (p === '/overlay') return serveFile(res, path.join(PUBLIC, 'overlay.html'), req);

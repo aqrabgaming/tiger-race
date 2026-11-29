@@ -122,7 +122,12 @@ function applyConfig(c) {
   if (k !== mediaKey) { mediaKey = k; media = (a.type !== 'tiger' && a.file) ? new TigerArt.MediaAnimal(a.file, a.type, { frames: a.frames, fps: a.fps, key: a.key, mirror: a.mirror, rig: a.file === '/tiger-photo.png' ? { ...TIGER_PHOTO_RIG, speed: 1.25 * (Number(a.motion) || 1), swing: 0.55 * Math.min(1.25, 0.85 + 0.15 * (Number(a.motion) || 1)) } : null, warp: { legTop: Number(a.legTop) || 0.58, split: Number(a.legSplit) || 0.55, swing: Number(a.legSwing ?? 0.07) } }) : null; }
   buildLegend();
   relayout();
+  // إذا تغيّر وضع الأغاني أو أغنية دولة، نعيد تقييم أغنية المتصدر (بدون ما نرجّع أغنية أوقفها المستخدم)
+  const mk = (c.music?.mode || '') + '|' + c.countries.map((x) => x.id + '=' + (x.song || '')).join(',');
+  if (musicKey && mk !== musicKey && !musicStopped) { lastLeader = null; onState(state); }
+  musicKey = mk;
 }
+let musicKey = '', musicStopped = false;
 function newLane(id) { return { id, disp: 0, y: null, vel: 0, phase: Math.random() * 6, tiger: new TigerArt.Tiger(), boost: 0, scroll: Math.random() * 1000, floats: [], lastPts: 0 }; }
 
 function relayout() {
@@ -140,11 +145,9 @@ function buildLegend() {
   for (const c of config.countries) {
     const it = document.createElement('div'); it.className = 'item';
     let g = null;
-    if (c.gift?.image) { g = document.createElement('img'); g.src = c.gift.image; g.className = 'gift'; }
     const nm = document.createElement('div'); nm.className = 'nm';
     const fc = document.createElement('canvas'); fc.width = 84; fc.height = 56; fc.getContext('2d').drawImage(Flags.get(c.flag), 0, 0, 84, 56);
     nm.append(fc, document.createTextNode(I18N.countryLabel(c)));
-    it.title = c.gift?.name || '';
     if (g) it.append(g); it.append(nm); el.append(it);
   }
 }
@@ -168,7 +171,10 @@ function onState(s) {
     box.style.display = ''; box.querySelector('span').textContent = I18N.countryLabel(L);
     const fc = box.querySelector('canvas'); const g = fc.getContext('2d'); g.clearRect(0, 0, 96, 64); g.drawImage(Flags.get(L.flag), 0, 0, 96, 64);
   } else box.style.display = 'none';
-  if (soundOn() && config.music.mode === 'leader' && L && L.id !== lastLeader && !state.winner) music.play(song(L.id), 0);
+  if (soundOn() && config.music.mode === 'leader' && L && L.id !== lastLeader && !state.winner) {
+    musicStopped = false;
+    if (song(L.id)) music.play(song(L.id), 0); else music.stop();   // دولة بدون أغنية: ما تضل أغنية المتصدر القديم شغالة
+  }
   lastLeader = L ? L.id : null;
   if (!state.winner) document.getElementById('winner').classList.remove('show');
 }
@@ -179,17 +185,17 @@ function onBoost(b) {
   const lane = lanes.get(b.country); if (!lane) return;
   lane.boost = Math.min(1.5, lane.boost + (b.kind === 'like' ? 0.15 : 0.8));
   if (b.kind !== 'like' || b.amount >= 5) lane.floats.push({ t: 0, text: '+' + b.amount, big: b.kind === 'gift' });
-  if (soundOn() && config.music.mode === 'boost') music.play(song(b.country), Number(config.music.holdSec) || 0, false, 6);   // ما بتتبدل الأغنية قبل 6 ثواني   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
+  if (soundOn() && config.music.mode === 'boost' && song(b.country)) music.play(song(b.country), Number(config.music.holdSec) || 0, false, 6);   // ما بتتبدل الأغنية قبل 6 ثواني   // الأغنية بتشتغل مع أي تقدّم (هدية، لايك، تعليق)
   if (b.kind === 'gift' || b.kind === 'test') toast(b);
 }
 function onJoin(j) {
   const c = config.countries.find((x) => x.id === j.country); if (!c) return;
-  addToast(`<img class="av" src="${esc(j.avatar || '')}" onerror="this.style.visibility='hidden'"><span>${esc(j.user)} <span class="sub">${esc(I18N.t('انضم لفريق {team}', { team: I18N.countryLabel(c) }))}</span></span>`, c, 'join', '');
+  addToast(`${avImg(j.avatar)}<span>${esc(j.user)} <span class="sub">${esc(I18N.t('انضم لفريق {team}', { team: I18N.countryLabel(c) }))}</span></span>`, c, 'join', '');
 }
 function toast(b) {
   const c = config.countries.find((x) => x.id === b.country); if (!c) return;
-  const gi = b.giftImage || (b.gift && c.gift?.name === b.gift ? c.gift.image : '');
-  addToast(`<img class="av" src="${esc(b.avatar || '')}" onerror="this.style.visibility='hidden'"><span>${esc(b.user || '')}<span class="sub">${b.gift ? esc(I18N.t('أرسل {gift}', { gift: b.gift })) + (b.count > 1 ? ' ×' + b.count : '') : esc(I18N.t('دعم'))}</span></span>${gi ? `<img class="gi" src="${esc(gi)}">` : ''}`, c, '', '+' + b.amount);
+  const gi = b.giftImage || '';
+  addToast(`${avImg(b.avatar)}<span>${esc(b.user || '')}<span class="sub">${b.gift ? esc(I18N.t('أرسل {gift}', { gift: b.gift })) + (b.count > 1 ? ' ×' + b.count : '') : esc(I18N.t('دعم'))}</span></span>${gi ? `<img class="gi" src="${esc(gi)}">` : ''}`, c, '', '+' + b.amount);
 }
 function addToast(html, c, cls, pts) {
   const box = document.getElementById('toasts');
@@ -202,6 +208,7 @@ function addToast(html, c, cls, pts) {
   setTimeout(() => el.classList.add('hide'), 4200);
   setTimeout(() => el.remove(), 4900);
 }
+const avImg = (u) => u ? `<img class="av" src="${esc(u)}" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<img class="av" style="visibility:hidden">';
 const esc = (s) => String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
 function onWin(w) {
@@ -213,7 +220,7 @@ function onWin(w) {
   for (let i = 0; i < 260; i++) particles.push({ x: Math.random() * W, y: -Math.random() * 600, vx: (Math.random() - 0.5) * 120, vy: 250 + Math.random() * 300, r: 6 + Math.random() * 10, c: `hsl(${Math.random() * 360},90%,60%)`, rot: Math.random() * 6, life: 6, confetti: true });
   if (soundOn() && config.music.winnerSong) music.play(song(c.id), Number(config.game.autoResetSec) || 20, true);
 }
-function onReset() { document.getElementById('winner').classList.remove('show'); for (const l of lanes.values()) l.floats = []; if (soundOn()) music.stop(); }
+function onReset() { musicStopped = false; document.getElementById('winner').classList.remove('show'); for (const l of lanes.values()) l.floats = []; if (soundOn()) music.stop(); }
 
 /* ---------------- الصوت ---------------- */
 const soundBtn = document.getElementById('sound');
@@ -420,7 +427,7 @@ if (DEMO) {
     const c = config.countries[Math.floor(Math.random() * config.countries.length)];
     const amt = [10, 10, 20, 50, 100, 30][Math.floor(Math.random() * 6)] * (1 + (c.id === 'ku' || c.id === 'sy' ? 1 : 0));
     state.points[c.id] += amt;
-    onBoost({ country: c.id, amount: amt, user: users[Math.floor(Math.random() * users.length)], gift: c.gift.name, count: amt / 10, kind: 'gift' });
+    onBoost({ country: c.id, amount: amt, user: users[Math.floor(Math.random() * users.length)], gift: 'Rose', count: amt / 10, kind: 'gift' });
     onState(state);
     if (config.game.mode === 'target' && state.points[c.id] >= config.game.target) {
       state.winner = c.id; state.roundEndsAt = Date.now() + 8000; onWin({ country: c.id });
@@ -433,7 +440,7 @@ if (DEMO) {
   connectEvents({
     open: () => (connEl.style.display = 'none'),
     error: () => (connEl.style.display = 'block'),
-    config: applyConfig, state: onState, boost: onBoost, win: onWin, reset: onReset, join: onJoin, stopmusic: () => music.stop()
+    config: applyConfig, state: onState, boost: onBoost, win: onWin, reset: onReset, join: onJoin, stopmusic: () => { musicStopped = true; music.stop(); }
   });
 }
 </script>

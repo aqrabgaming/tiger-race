@@ -147,7 +147,7 @@ class Music {
   constructor() { this.tracks = new Map(); this.current = null; this.holdTimer = null; this.volume = 0.8; this.blocked = false; this.onBlocked = null; this.unlocked = false; }
   track(url) {
     if (!url) return null;
-    if (!this.tracks.has(url)) { const a = new Audio(url); a.loop = true; a.preload = 'auto'; a.volume = 0; this.tracks.set(url, a); }
+    if (!this.tracks.has(url)) { const a = new Audio(url); a.loop = true; a.preload = 'auto'; a.volume = 0; a.onerror = () => console.warn('ملف الأغنية غير موجود أو تالف:', url); this.tracks.set(url, a); }
     return this.tracks.get(url);
   }
   fade(a, to, ms = 700, then) {
@@ -170,7 +170,7 @@ class Music {
       this.current = a;
       if (restart) a.currentTime = 0;
       const pr = a.play();
-      if (pr) pr.then(() => { this.blocked = false; this.unlocked = true; }).catch(() => { this.blocked = true; this.onBlocked && this.onBlocked(); });
+      if (pr) pr.then(() => { this.blocked = false; this.unlocked = true; }).catch((err) => { if (err && err.name === 'NotAllowedError') { this.blocked = true; this.onBlocked && this.onBlocked(); } else console.warn('تعذر تشغيل الأغنية:', url, err && err.message); });
       this.fade(a, this.volume, 700);
     } else if (a.paused) { a.play().catch(() => {}); this.fade(a, this.volume, 500); }
     else if (a.volume < this.volume) this.fade(a, this.volume, 300);

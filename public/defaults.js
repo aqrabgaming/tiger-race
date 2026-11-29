@@ -10,7 +10,7 @@
     game: {
       mode: 'target',          // target = يفوز أول من يصل للهدف | relative = بلا نهاية، المتصدر بآخر المضمار
       target: 5000,            // نقاط الفوز
-      pointsPerDiamond: 10,    // نقاط لكل ماسة من الهدية المخصصة
+      pointsPerDiamond: 10,    // نقاط لكل ماسة من أي هدية (لدولة اللاعب)
       otherGifts: 'team',      // team = أي هدية ثانية تُحسب لفريق المشاهد | ignore
       pointsPerLike: 1,        // نقاط لكل لايك (لفريق المشاهد)
       pointsPerComment: 5,     // نقاط عند كتابة اسم الدولة
